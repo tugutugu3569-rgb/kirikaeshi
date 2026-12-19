@@ -1,0 +1,493 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>俺の切り返し</title>
+<meta name="theme-color" content="#1f4e79">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="俺の切り返し">
+<style>
+:root{
+  --bg:#f5f6f8; --card:#fff; --text:#1c2430; --sub:#6b7686; --line:#e1e5ea;
+  --accent:#1f4e79; --accent-text:#fff; --mask:#e3e8ee; --done:#2e7d4f; --warn:#b3261e;
+  --fs:16px;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#12161c; --card:#1b2129; --text:#e8ecf1; --sub:#98a3b3; --line:#2c3440;
+    --accent:#7fb2e0; --accent-text:#0d1620; --mask:#2a323d; --done:#6cc391; --warn:#f2867f; }
+}
+*{box-sizing:border-box}
+html{font-size:var(--fs)}
+body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;line-height:1.6;-webkit-text-size-adjust:100%}
+main{max-width:640px;margin:0 auto;padding:12px 14px calc(40px + env(safe-area-inset-bottom))}
+header{display:flex;align-items:center;gap:8px;margin:4px 0 12px;min-height:44px}
+header h1{font-size:1.2rem;margin:0;flex:1}
+.badge{font-size:.75rem;padding:2px 8px;border-radius:99px;border:1px solid var(--line);color:var(--sub)}
+.badge.on{color:var(--done);border-color:var(--done)}
+button,select,input,textarea{font:inherit;color:inherit}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:8px 14px;border:1px solid var(--line);border-radius:10px;background:var(--card);cursor:pointer}
+.btn.primary{background:var(--accent);color:var(--accent-text);border-color:var(--accent)}
+.btn.ok{border-color:var(--done);color:var(--done)}
+.btn.ng{border-color:var(--warn);color:var(--warn)}
+.btn:disabled{opacity:.5;cursor:default}
+.btn.wide{width:100%}
+.back{border:0;background:none;min-width:44px;min-height:44px;font-size:1.3rem;cursor:pointer}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:10px}
+.card h2{margin:0 0 8px;font-size:1.05rem}
+.card h3{margin:12px 0 4px;font-size:.85rem;color:var(--sub);font-weight:600}
+.menu{display:grid;gap:10px}
+.menu .btn{justify-content:flex-start;padding:16px;text-align:left;flex-direction:column;align-items:flex-start}
+.menu .btn small{color:var(--sub);font-size:.8rem}
+.filters{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:10px}
+@media (max-width:480px){.filters{grid-template-columns:1fr 1fr}.filters select:first-child{grid-column:1/-1}}
+.filters select,.field select,.field input{width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--card);min-height:44px}
+.tags{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:8px}
+.tag{font-size:.75rem;padding:1px 8px;border-radius:99px;background:var(--mask);color:var(--sub)}
+.say{font-size:1.25rem;font-weight:700;margin:4px 0 10px}
+.say::before{content:"相手「";color:var(--sub);font-weight:400}
+.say::after{content:"」";color:var(--sub);font-weight:400}
+.timer{height:6px;background:var(--mask);border-radius:3px;overflow:hidden;margin-bottom:10px}
+.timer i{display:block;height:100%;background:var(--accent);width:100%;transition:width .2s linear}
+.timer.over i{background:var(--warn)}
+textarea{width:100%;min-height:72px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);resize:vertical}
+.row{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.row .btn{flex:1 1 auto}
+.hint{font-size:.8rem;color:var(--sub);margin:6px 0 0}
+.mine{padding:8px 10px;border-left:3px solid var(--accent);background:var(--bg);border-radius:4px;margin:4px 0}
+ul.ex{margin:4px 0;padding-left:1.2em}
+ul.ex li{margin:3px 0}
+.src{font-size:.85rem}
+.empty{color:var(--sub);text-align:center;padding:24px 8px}
+.chat{display:flex;flex-direction:column;gap:8px;margin-bottom:10px}
+.bub{max-width:82%;padding:8px 12px;border-radius:14px;white-space:pre-wrap}
+.bub.them{align-self:flex-start;background:var(--card);border:1px solid var(--line)}
+.bub.me{align-self:flex-end;background:var(--accent);color:var(--accent-text)}
+.bub.wait{color:var(--sub)}
+.err{color:var(--warn);font-size:.9rem;margin:6px 0}
+.choices{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}
+.sig{display:flex;gap:4px;flex-wrap:wrap}
+.sig span{font-size:.75rem;padding:1px 8px;border-radius:99px;border:1px solid var(--line)}
+.sig .乗っている{color:var(--done);border-color:var(--done)}
+.sig .乗っていない{color:var(--warn);border-color:var(--warn)}
+table{width:100%;border-collapse:collapse;font-size:.9rem}
+td,th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left}
+td.n{text-align:right;white-space:nowrap}
+.field{margin:10px 0}
+.field label{display:block;font-size:.85rem;color:var(--sub);margin-bottom:4px}
+details summary{cursor:pointer;min-height:32px}
+audio{width:100%;margin-top:8px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <button class="back" id="back" aria-label="戻る" hidden>‹</button>
+    <h1 id="title">俺の切り返し</h1>
+    <span class="badge" id="net"></span>
+  </header>
+
+  <section id="home">
+    <div class="menu">
+      <button class="btn" data-go="one"><b>一言で切り返す</b><small id="homeCount"></small></button>
+      <button class="btn" data-go="talk"><b>続けて話す</b><small id="homeTalk"></small></button>
+      <button class="btn" data-go="stats"><b>記録</b><small>出た割合と、詰まった問題</small></button>
+      <button class="btn" data-go="settings"><b>設定</b><small>APIキー・時間の目安・文字の大きさ</small></button>
+    </div>
+  </section>
+
+  <section id="one" hidden>
+    <div class="filters">
+      <select id="fKind" aria-label="相手の発言の種類"></select>
+      <select id="fStage" aria-label="段階"></select>
+      <select id="fGroup" aria-label="場面"></select>
+    </div>
+    <div id="oneBody"></div>
+  </section>
+
+  <section id="talk" hidden>
+    <div id="talkSetup" class="card">
+      <h2>続けて話す</h2>
+      <div class="field"><label for="tScene">場面</label><select id="tScene"></select></div>
+      <div class="field"><label for="tStage">どこから始めるか</label><select id="tStage"></select></div>
+      <div class="field"><label for="tMode">相手</label><select id="tMode">
+        <option value="auto">自動（オンラインでAPIキーがあればAI、なければ台本）</option>
+        <option value="script">台本</option>
+      </select></div>
+      <p class="hint" id="tModeNote"></p>
+      <button class="btn primary wide" id="tStart">始める</button>
+    </div>
+    <div id="talkRun" hidden>
+      <div class="tags" id="tTags"></div>
+      <div class="chat" id="chat"></div>
+      <div id="tErr"></div>
+      <div id="tInput">
+        <textarea id="tText" placeholder="返しを書く（声でも返せます）"></textarea>
+        <div class="row">
+          <button class="btn" id="tMic">🎤 声で返す</button>
+          <button class="btn primary" id="tSend">送る</button>
+        </div>
+        <p class="hint" id="tVoiceNote"></p>
+        <div id="tAudio"></div>
+        <div id="tChoices" hidden>
+          <p class="hint">いまの返しはどれ？</p>
+          <div class="choices" id="tChoiceBtns"></div>
+        </div>
+        <div class="row"><button class="btn" id="tEnd">終える</button></div>
+      </div>
+      <div id="tReview"></div>
+    </div>
+  </section>
+
+  <section id="stats" hidden><div id="statsBody"></div></section>
+
+  <section id="settings" hidden>
+    <div class="card">
+      <h2>AIの相手（オンライン）</h2>
+      <div class="field"><label for="sKey">Anthropic の APIキー</label><input id="sKey" type="password" autocomplete="off" placeholder="sk-ant-..."></div>
+      <div class="row"><button class="btn primary" id="sKeySave">保存</button><button class="btn" id="sKeyDel">削除</button></div>
+      <p class="hint" id="sKeyNote"></p>
+      <p class="hint">キーはこの端末の中にだけ保存し、Anthropic（api.anthropic.com）以外には送りません。費用は使った分だけかかります。</p>
+      <div class="field"><label for="sModel">モデル</label><select id="sModel"></select></div>
+    </div>
+    <div class="card">
+      <h2>練習</h2>
+      <div class="field"><label for="sSec">時間の目安（秒）</label><input id="sSec" type="number" min="3" max="60" inputmode="numeric"></div>
+      <div class="field"><label for="sFont">文字の大きさ</label><select id="sFont"><option value="16px">標準</option><option value="18px">大</option><option value="20px">特大</option></select></div>
+    </div>
+  </section>
+</main>
+
+<script src="vocab.js"></script>
+<script src="data.js"></script>
+<script src="core.js"></script>
+<script src="script.js"></script>
+<script src="ai.js"></script>
+<script src="voice.js"></script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const ALL = Core.ALL;
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* 保存できない端末 */ } },
+  del(k) { try { localStorage.removeItem(k); } catch (e) { /* 同上 */ } },
+};
+function el(tag, attrs = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (v !== false && v != null) e.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of kids.flat()) if (c != null && c !== false) e.append(c instanceof Node ? c : String(c));
+  return e;
+}
+function put(e, ...kids) { e.replaceChildren(...kids.flat().filter(c => c != null && c !== false)); }
+function fill(sel, values, first) {
+  put(sel, ...(first ? [el('option', {value: ALL}, first)] : []), ...values.map(v => el('option', {value: v}, v)));
+}
+const online = () => navigator.onLine;
+// 端末に残った値が、今の選択肢にない時は初期値に戻す。
+const pick = (k, allowed, d) => { const v = store.get(k, d); return allowed.includes(v) ? v : d; };
+const settings = () => ({apiKey: store.get('kr.apiKey', ''), model: pick('kr.model', AI.MODELS.map(m => m.id), 'claude-haiku-5-5')});
+const secs = () => Math.min(60, Math.max(3, +store.get('kr.sec', 10) || 10));
+let stats = Core.loadStats(store.get('kr.stats', null), QUESTIONS);
+function saveStats() { store.set('kr.stats', JSON.stringify(stats)); }
+function answersOf(id) { try { return JSON.parse(store.get('kr.answers', '{}'))[id] || []; } catch (e) { return []; } }
+function saveAnswer(id, text) {
+  let all; try { all = JSON.parse(store.get('kr.answers', '{}')) || {}; } catch (e) { all = {}; }
+  all[id] = [{t: Date.now(), text}, ...(all[id] || [])].slice(0, 5);
+  store.set('kr.answers', JSON.stringify(all));
+}
+
+// ---- 画面の切り替え ----
+const TITLES = {home: '俺の切り返し', one: '一言で切り返す', talk: '続けて話す', stats: '記録', settings: '設定'};
+function show(name) {
+  for (const s of Object.keys(TITLES)) $(s).hidden = s !== name;
+  $('title').textContent = TITLES[name];
+  $('back').hidden = name === 'home';
+  stopTimer(); stopVoice();
+  if (name === 'home') renderHome();
+  if (name === 'one') nextOne();
+  if (name === 'talk') renderTalkSetup();
+  if (name === 'stats') renderStats();
+  if (name === 'settings') renderSettings();
+}
+function go(name) { if (location.hash.slice(1) !== name) location.hash = name === 'home' ? '' : name; else show(name); }
+window.addEventListener('hashchange', () => show(location.hash.slice(1) || 'home'));
+$('back').onclick = () => go('home');
+document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
+function renderNet() { $('net').textContent = online() ? 'オンライン' : 'オフライン'; $('net').className = 'badge' + (online() ? ' on' : ''); }
+addEventListener('online', renderNet); addEventListener('offline', renderNet);
+
+function renderHome() {
+  $('homeCount').textContent = `相手の一言に、すぐ返す練習（${QUESTIONS.length}問）`;
+  const ai = online() && settings().apiKey;
+  $('homeTalk').textContent = `何往復かの会話（いまの相手：${ai ? 'AI' : '台本'}・台本${SCRIPTS.length}本）`;
+}
+
+// ---- 声 ----
+let stopVoiceFn = null;
+function stopVoice(keep) { if (stopVoiceFn) { const f = stopVoiceFn; stopVoiceFn = null; f(!!keep); } }
+// 録音に切り替えるのは、声を文字にする仕組み自体が使えない時だけ。黙っていた・取り消しは声のまま。
+const HARD_FAIL = ['not-allowed', 'service-not-allowed', 'network', 'language-not-supported', 'audio-capture', 'unsupported', 'start'];
+// mic ボタンを、声→文字、だめなら録音に切り替えて動かす。
+function wireMic(btn, textarea, note, audioBox, onSpoken) {
+  let forceRecord = false;
+  const label = () => {
+    const m = forceRecord ? (window.MediaRecorder ? 'record' : 'none') : Voice.mode();
+    btn.disabled = m === 'none';
+    btn.textContent = stopVoiceFn ? '■ 止める' : (m === 'speech' ? '🎤 声で返す' : '🎙 声に出して録音');
+    note.textContent = m === 'speech' ? '話し終えたら「止める」。文字になったら直して送れます。'
+      : m === 'record' ? '声を文字にできない環境です。録音して聞き返し、例と見比べてください。文字にしたい時はキーボードのマイクで打てます。'
+      : '声が使えない環境です。キーボードのマイクで打つか、書いて返してください。';
+    return m;
+  };
+  btn.onclick = () => {
+    if (stopVoiceFn) { stopVoice(true); label(); return; }
+    const m = label();
+    let mine = null, manual = false, discard = false, ended = false;
+    const started = Date.now();
+    const done = () => { ended = true; if (mine && stopVoiceFn === mine) stopVoiceFn = null; };
+    if (m === 'speech') {
+      const stop = Voice.listen({
+        onInterim: t => { if (!discard) textarea.value = t; },
+        onText: t => {
+          done(); if (discard) return;
+          // 何も言わないうちにすぐ終わる端末（iPhone のホーム画面アプリなど）は、録音に切り替える。
+          if (!t && !manual && Date.now() - started < 1000) { forceRecord = true; label(); return; }
+          if (t) textarea.value = t; label(); onSpoken && onSpoken();
+        },
+        onFail: why => {
+          done(); if (discard) return;
+          if (HARD_FAIL.includes(why)) forceRecord = true;
+          label();
+          if (!forceRecord) note.textContent = '聞き取れませんでした。もう一度押して話してください。';
+        },
+      });
+      if (!ended) mine = stopVoiceFn = keep => { manual = true; discard = !keep; stop(); };
+    } else if (m === 'record') {
+      const stop = Voice.recordOnce({
+        onDone: url => { done(); if (discard) { URL.revokeObjectURL(url); return; } put(audioBox, el('audio', {controls: true, src: url})); label(); onSpoken && onSpoken(true); },
+        onFail: () => { done(); note.textContent = 'マイクが使えません。書いて返してください。'; btn.disabled = true; },
+      });
+      if (!ended) mine = stopVoiceFn = keep => { discard = !keep; stop(); };
+    }
+    label();
+  };
+  label();
+}
+
+// ---- 一言で切り返す ----
+fill($('fKind'), VOCAB.KINDS, '種類：すべて');
+fill($('fStage'), VOCAB.STAGES, '段階：すべて');
+fill($('fGroup'), VOCAB.GROUPS, '場面：すべて');
+const FILTERS = {fKind: VOCAB.KINDS, fStage: VOCAB.STAGES, fGroup: VOCAB.GROUPS};
+for (const id of ['fKind', 'fStage', 'fGroup']) { $(id).value = pick('kr.' + id, [ALL, ...FILTERS[id]], ALL); $(id).onchange = () => { store.set('kr.' + id, $(id).value); nextOne(); }; }
+let cur = null, timer = null;
+function stopTimer() { if (timer) { clearInterval(timer); timer = null; } }
+function nextOne() {
+  stopTimer(); stopVoice();
+  const qs = Core.filterQuestions(QUESTIONS, {kind: $('fKind').value, stage: $('fStage').value, group: $('fGroup').value});
+  const q = Core.pickNext(qs, stats, Math.random, cur && cur.id);
+  cur = q;
+  const body = $('oneBody');
+  if (!q) { put(body, el('div', {class: 'card empty'}, 'この組み合わせの問題はまだありません。絞り込みを変えてください。')); return; }
+  const bar = el('i'), tm = el('div', {class: 'timer'}, bar);
+  const ta = el('textarea', {placeholder: '返しを書く（声でも返せます）'});
+  const mic = el('button', {class: 'btn'}), note = el('p', {class: 'hint'}), audio = el('div');
+  const send = el('button', {class: 'btn primary'}, '返した');
+  const reveal = el('div');
+  const card = el('div', {class: 'card'},
+    el('div', {class: 'tags'}, el('span', {class: 'tag'}, q.stage), el('span', {class: 'tag'}, q.kind), el('span', {class: 'tag'}, q.scene)),
+    el('div', {class: 'say'}, q.them), tm, ta, el('div', {class: 'row'}, mic, send), note, audio, reveal);
+  put(body, card);
+  const start = Date.now(), total = secs() * 1000;
+  timer = setInterval(() => {
+    const left = total - (Date.now() - start);
+    bar.style.width = Math.max(0, left / total * 100) + '%';
+    if (left <= 0) { tm.classList.add('over'); stopTimer(); }
+  }, 100);
+  let shown = false;
+  const open = () => {
+    if (shown) return;
+    if (stopVoiceFn) { stopVoice(true); note.textContent = '声を止めました。確かめてから、もう一度「返した」を押してください。'; return; }
+    shown = true; stopTimer();
+    const mine = ta.value.trim();
+    if (mine) saveAnswer(q.id, mine);
+    ta.disabled = true; send.disabled = true; mic.disabled = true;
+    const prev = answersOf(q.id).slice(mine ? 1 : 0, mine ? 2 : 1)[0];
+    const ok = el('button', {class: 'btn ok'}, '出た'), ng = el('button', {class: 'btn ng'}, '詰まった');
+    const mark = good => { stats = Core.record(stats, q.id, good); saveStats(); nextOne(); };
+    ok.onclick = () => mark(true); ng.onclick = () => mark(false);
+    put(reveal, 
+      mine ? el('div', {}, el('h3', {}, 'あなたの返し'), el('div', {class: 'mine'}, mine)) : null,
+      prev ? el('div', {class: 'hint'}, '前回：' + prev.text) : null,
+      el('h3', {}, '返しの例（型：' + q.type + '）'), el('ul', {class: 'ex'}, q.examples.map(x => el('li', {}, x))),
+      el('h3', {}, '次の一手'), el('div', {}, q.next),
+      el('h3', {}, 'やめる合図'), el('div', {}, q.stop),
+      q.src && online() ? el('p', {class: 'src'}, el('a', {href: q.src.url, target: '_blank', rel: 'noopener'}, '元の動画 ▶（' + q.src.sec + '秒から）')) : null,
+      el('div', {class: 'row'}, ok, ng));
+  };
+  send.onclick = open;
+  ta.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) open(); });
+  wireMic(mic, ta, note, audio, isRecord => { if (isRecord) open(); });
+}
+
+// ---- 続けて話す ----
+fill($('tScene'), VOCAB.SCENES.map(s => s.name));
+fill($('tStage'), VOCAB.STAGES);
+$('tScene').value = pick('kr.tScene', VOCAB.SCENES.map(s => s.name), VOCAB.SCENES[0].name);
+$('tStage').value = pick('kr.tStage', VOCAB.STAGES, VOCAB.STAGES[0]);
+$('tMode').value = pick('kr.tMode', [...$('tMode').options].map(o => o.value), 'auto');
+for (const id of ['tScene', 'tStage', 'tMode']) $(id).addEventListener('change', () => { store.set('kr.' + id, $(id).value); renderTalkSetup(); });
+let talk = null;
+function useAI() { return $('tMode').value === 'auto' && online() && !!settings().apiKey; }
+function renderTalkSetup() {
+  if (talk && !talk.over) return;
+  $('talkSetup').hidden = false; $('talkRun').hidden = true; talk = null;
+  $('tModeNote').textContent = useAI() ? 'AIが相手の人物像を決めて演じます。流れ次第で、乗ることも断ることもあります。'
+    : $('tMode').value === 'auto' ? (online() ? 'APIキーがないので台本で練習します（設定で入れるとAIになります）。' : 'オフラインなので台本で練習します。') : '台本で練習します。';
+}
+$('tStart').onclick = () => startTalk(useAI() ? 'ai' : 'script');
+function startTalk(kind) {
+  const scene = $('tScene').value, stage = $('tStage').value, group = VOCAB.groupOf(scene);
+  stopVoice();
+  talk = {kind, scene, stage, group, history: [], over: false};
+  $('tChoices').hidden = true; setBusy(false);
+  if (kind === 'script') {
+    const s = ScriptRun.pickScript(SCRIPTS, {group, stage});
+    if (!s) { $('tModeNote').textContent = 'この場面の台本はまだありません。'; talk = null; return; }
+    talk.run = ScriptRun.start(s);
+    talk.history.push({who: 'them', text: talk.run.log[0].them});
+  } else {
+    talk.persona = AI.makePersona({scene, stage});
+  }
+  $('talkSetup').hidden = true; $('talkRun').hidden = false;
+  put($('tReview'), ); put($('tErr'), ); $('tInput').hidden = false; $('tText').value = ''; put($('tAudio'), );
+  put($('tTags'), el('span', {class: 'tag'}, scene), el('span', {class: 'tag'}, stage + 'から'), el('span', {class: 'tag'}, kind === 'ai' ? 'AI：' + talk.persona.name + '（' + talk.persona.age + '）' : '台本：' + talk.run.script.title));
+  renderChat();
+  if (kind === 'ai') aiTurn();
+  wireMic($('tMic'), $('tText'), $('tVoiceNote'), $('tAudio'));
+}
+function renderChat(wait) {
+  put($('chat'), ...talk.history.map(h => el('div', {class: 'bub ' + h.who}, h.text)), wait ? el('div', {class: 'bub them wait'}, '…') : null);
+  $('chat').lastChild && $('chat').lastChild.scrollIntoView({block: 'nearest'});
+}
+function setBusy(b) { $('tSend').disabled = b; $('tText').disabled = b; }
+$('tSend').onclick = () => {
+  if (stopVoiceFn) { stopVoice(true); $('tVoiceNote').textContent = '声を止めました。確かめてから、もう一度「送る」を押してください。'; return; }
+  const text = $('tText').value.trim();
+  const recorded = !!$('tAudio').querySelector('audio');
+  if (!text && !recorded) { $('tText').focus(); return; }
+  if (!talk || talk.over || talk.busy) return;
+  if (talk.kind === 'script') {
+    talk.pending = text || '（声で返した）';
+    $('tChoices').hidden = false; setBusy(true);
+    put($('tChoiceBtns'), ...VOCAB.CHOICES.map(c => el('button', {class: 'btn', onclick: () => scriptStep(c)}, c)));
+    return;
+  }
+  if (!text) { $('tVoiceNote').textContent = 'AIの相手には、文字にした返しを送ります。書くか、キーボードのマイクで打ってください。'; return; }
+  sendAI(text);
+};
+function sendAI(text) { talk.history.push({who: 'me', text}); $('tText').value = ''; aiTurn(); }
+function scriptStep(choice) {
+  if (!talk || talk.over || talk.pending == null) return;
+  talk.history.push({who: 'me', text: talk.pending});
+  talk.run = ScriptRun.answer(talk.run, talk.pending, choice); talk.pending = null;
+  const last = talk.run.log[talk.run.log.length - 1];
+  talk.history.push({who: 'them', text: last.them});
+  $('tChoices').hidden = true; setBusy(false); $('tText').value = ''; put($('tAudio'), );
+  renderChat();
+  const end = ScriptRun.isEnd(talk.run);
+  if (end) finishTalk(end);
+}
+async function aiTurn() {
+  const t = talk;
+  t.busy = true; setBusy(true); put($('tErr'), ); renderChat(true);
+  const req = AI.buildTurnRequest(settings(), t.persona, {scene: t.scene, stage: t.stage}, t.history);
+  const res = await AI.send(fetch.bind(window), req);
+  if (t !== talk || t.over) return;
+  let r;
+  try { r = res.error ? {ok: false, error: AI.describeError(0, res.error)} : AI.parseReply(res.status, res.json); }
+  catch (e) { r = {ok: false, error: 'AIの返事を読めませんでした。もう一度送ってください。'}; }
+  t.busy = false; setBusy(false);
+  if (!r.ok) {
+    const last = t.history[t.history.length - 1];
+    if (last && last.who === 'me') { t.history.pop(); $('tText').value = last.text; }
+    renderChat(); showTalkError(r.error); return;
+  }
+  talk.history.push({who: 'them', text: r.line, signal: r.signal});
+  renderChat();
+  if (r.outcome !== 'continue') finishTalk(r.outcome === 'accepted' ? '乗った' : '断った');
+}
+function showTalkError(msg) {
+  put($('tErr'), el('p', {class: 'err'}, msg), el('div', {class: 'row'},
+    el('button', {class: 'btn', onclick: () => { const x = $('tText').value.trim(); if (x) sendAI(x); else aiTurn(); }}, 'もう一度送る'),
+    el('button', {class: 'btn', onclick: () => finishTalk(null)}, '終える'),
+    el('button', {class: 'btn', onclick: () => startTalk('script')}, '台本に切り替える')));
+}
+$('tEnd').onclick = () => { if (talk && !talk.over) finishTalk(null); };
+async function finishTalk(result) {
+  const t = talk;
+  if (!t || t.over) return;
+  stopVoice(); t.over = true; t.busy = false; setBusy(false); $('tChoices').hidden = true; $('tInput').hidden = true; put($('tErr'), ); renderChat();
+  const head = el('h2', {}, result === '乗った' ? '乗ってきた' : result === '断った' ? '断られた' : '途中で終えた');
+  const again = el('div', {class: 'row'}, el('button', {class: 'btn primary', onclick: () => startTalk(talk.kind)}, 'もう一度'), el('button', {class: 'btn', onclick: () => { talk.over = true; renderTalkSetup(); }}, '場面を変える'));
+  const box = el('div', {class: 'card'}, head);
+  put($('tReview'), box, again);
+  if (talk.kind === 'script') {
+    const rv = ScriptRun.review(talk.run);
+    box.append(el('h3', {}, '相手の合図（往復ごと）'), el('div', {class: 'sig'}, rv.signals.map(s => el('span', {class: s}, s))));
+    box.append(el('h3', {}, '振り返り'), rv.lines.length ? el('ul', {class: 'ex'}, rv.lines.map(l => el('li', {}, l))) : el('p', {class: 'hint'}, '途中で終えたので、振り返りはありません。'));
+    return;
+  }
+  const sigs = talk.history.filter(h => h.signal).map(h => h.signal);
+  box.append(el('h3', {}, '相手の合図（往復ごと）'), el('div', {class: 'sig'}, sigs.map(s => el('span', {class: s}, s))));
+  if (talk.history.filter(h => h.who === 'me').length === 0) return;
+  const wait = el('p', {class: 'hint'}, '振り返りを書いています…');
+  box.append(wait);
+  const res = await AI.send(fetch.bind(window), AI.buildReviewRequest(settings(), t.persona, t.history));
+  if (t !== talk) return;
+  let r;
+  try { r = res.error ? {ok: false, error: AI.describeError(0, res.error)} : AI.parseReview(res.status, res.json); }
+  catch (e) { r = {ok: false, error: '振り返りを読めませんでした。'}; }
+  wait.remove();
+  if (!r.ok) { box.append(el('p', {class: 'err'}, r.error)); return; }
+  box.append(el('h3', {}, 'どこで距離が縮んだか'), el('p', {}, r.closer), el('h3', {}, '合図を読めていたか'), el('p', {}, r.signals),
+    el('h3', {}, 'ほかの返し方'), el('ul', {class: 'ex'}, r.alternatives.map(a => el('li', {}, a))));
+}
+
+// ---- 記録 ----
+function renderStats() {
+  const s = Core.summarize(stats, QUESTIONS);
+  const table = (title, keys, m) => el('div', {class: 'card'}, el('h2', {}, title), el('table', {}, el('tr', {}, el('th', {}, ''), el('th', {}, '出た'), el('th', {}, '詰まった'), el('th', {}, '割合')),
+    keys.map(k => { const v = m[k] || {ok: 0, ng: 0}, n = v.ok + v.ng; return el('tr', {}, el('td', {}, k), el('td', {class: 'n'}, v.ok), el('td', {class: 'n'}, v.ng), el('td', {class: 'n'}, n ? Math.round(v.ok / n * 100) + '%' : '—')); })));
+  const stuck = el('div', {class: 'card'}, el('h2', {}, '詰まった問題（' + s.stuck.length + '）'),
+    s.stuck.length ? s.stuck.map(q => el('details', {}, el('summary', {}, '「' + q.them + '」'), el('ul', {class: 'ex'}, q.examples.map(x => el('li', {}, x))))) : el('p', {class: 'hint'}, 'まだありません。'));
+  const reset = el('button', {class: 'btn ng wide', onclick: () => { if (confirm('出た・詰まったの記録と、書いた返しを全部消します。元に戻せません。消しますか？')) { stats = {}; saveStats(); store.del('kr.answers'); renderStats(); } }}, '記録を消す');
+  put($('statsBody'), table('種類ごと', VOCAB.KINDS, s.byKind), table('段階ごと', VOCAB.STAGES, s.byStage), stuck, reset);
+}
+
+// ---- 設定 ----
+put($('sModel'), ...AI.MODELS.map(m => el('option', {value: m.id}, m.label)));
+function renderSettings() {
+  const k = settings().apiKey;
+  $('sKey').value = ''; $('sKeyNote').textContent = k ? '保存済み：' + k.slice(0, 7) + '…' + k.slice(-4) : 'まだ保存していません。';
+  $('sModel').value = settings().model; $('sSec').value = secs(); $('sFont').value = store.get('kr.font', '16px');
+}
+$('sKeySave').onclick = () => { const v = $('sKey').value.trim(); if (!v) return; store.set('kr.apiKey', v); renderSettings(); };
+$('sKeyDel').onclick = () => { store.del('kr.apiKey'); renderSettings(); };
+$('sModel').onchange = () => store.set('kr.model', $('sModel').value);
+$('sSec').onchange = () => { store.set('kr.sec', $('sSec').value); $('sSec').value = secs(); };
+$('sFont').onchange = () => { store.set('kr.font', $('sFont').value); applyFont(); };
+function applyFont() { document.documentElement.style.setProperty('--fs', store.get('kr.font', '16px')); }
+
+applyFont(); renderNet(); show(location.hash.slice(1) || 'home');
+if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
