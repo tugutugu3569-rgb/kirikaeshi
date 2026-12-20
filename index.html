@@ -86,6 +86,24 @@ audio{width:100%;margin-top:8px}
 .lineRow.his,.lineRow.his small{color:var(--accent);font-weight:600}
 .lines{padding:.8rem 0}
 .lines summary{cursor:pointer;font-weight:bold}
+.feature{background:var(--accent);color:var(--accent-text);border-color:var(--accent)}
+.menu .feature small{color:inherit;opacity:.92}
+#study,#decisions{overflow-wrap:anywhere}
+#decisions select{min-width:0;max-width:100%;margin:3px 0}
+#decisions .lines{border-bottom:1px solid var(--line)}
+#decisions .lines summary{color:var(--text);font-weight:500}
+#decisions .menu .btn{padding:12px}
+#decisions h3{color:var(--accent)}
+#study .card> b{display:block;margin-top:10px}
+.insight{margin:14px 0;padding:12px;background:var(--bg);border-radius:10px}
+.insight h3{color:var(--accent)}
+.insight textarea{margin:8px 0;background:var(--card)}
+.score{display:grid;grid-template-columns:1fr 30% 3.5rem;gap:8px;align-items:center;margin-top:9px;font-size:.85rem}
+.score small{text-align:right}
+progress{width:100%;accent-color:var(--done)}
+#study .src{display:inline-flex;align-items:center;padding:8px}
+#study .card .btn{margin:3px 0}
+#study summary{padding:8px 0}
 </style>
 </head>
 <body>
@@ -98,14 +116,17 @@ audio{width:100%;margin-top:8px}
 
   <section id="home">
     <div class="menu">
+      <button class="btn feature" data-go="decisions"><b>本人の解説から学ぶ</b><small>6本の解説 ・ 13の判断基準 ・ 動画別の分析</small></button>
+      <button class="btn" id="libraryEntry" data-go="study"><b>本人の掛け合いで練習</b><small>厳選22場面 ・ 今日の15分 ・ 復習</small></button>
       <button class="btn" data-go="one"><b>一言で切り返す</b><small id="homeCount"></small></button>
       <button class="btn" data-go="talk"><b>続けて話す</b><small id="homeTalk"></small></button>
-      <button class="btn" id="libraryEntry" data-go="library"><b>本人の掛け合いで練習</b><small>相手の一言で止めて、自分ならどう返す？</small></button>
       <button class="btn" data-go="stats"><b>記録</b><small>出た割合と、詰まった問題</small></button>
       <button class="btn" data-go="settings"><b>設定</b><small>せりふを読み込む・APIキー・時間の目安・文字の大きさ</small></button>
     </div>
   </section>
 
+  <section id="decisions" hidden></section>
+  <section id="study" hidden></section>
   <section id="one" hidden>
     <div class="filters">
       <select id="fKind" aria-label="相手の発言の種類"></select>
@@ -155,7 +176,7 @@ audio{width:100%;margin-top:8px}
   <section id="library" hidden></section>
   <section id="settings" hidden>
     <div class="card">
-      <h2>個人用のせりふ</h2><p class="hint">アプリ版 v5 ・ 掛け合い練習対応</p>
+      <h2>個人用のせりふ</h2><p class="hint">アプリ版 v7 ・ 本人の返しを考える練習</p>
       <p class="hint">このブラウザだけに保存します。AIには送りません。ブラウザのデータを消すと再読み込みが必要です。</p>
       <input type="file" id="lineFile" accept=".json,application/json" hidden>
       <div class="row"><button class="btn primary" id="lineLoad" disabled>せりふを読み込む</button><button class="btn" id="lineRemove" disabled>消す</button></div>
@@ -180,6 +201,8 @@ audio{width:100%;margin-top:8px}
 <script src="vocab.js"></script>
 <script src="data.js"></script>
 <script src="core.js"></script>
+<script src="decisions.js"></script>
+<script src="study.js"></script>
 <script src="script.js"></script>
 <script src="ai.js"></script>
 <script src="voice.js"></script>
@@ -219,28 +242,34 @@ function saveAnswer(id, text) {
 }
 
 // ---- 画面の切り替え ----
-const TITLES = {library:'本人の掛け合いで練習', home: '俺の切り返し', one: '一言で切り返す', talk: '続けて話す', stats: '記録', settings: '設定'};
+const TITLES = {decisions:'本人の解説から学ぶ',study:'本人の掛け合いで練習',library:'動画とせりふを検索', home: '俺の切り返し', one: '一言で切り返す', talk: '続けて話す', stats: '記録', settings: '設定'};
 function show(name) {
   if (!Object.hasOwn(TITLES,name)) name='home';
   for (const s of Object.keys(TITLES)) $(s).hidden = s !== name;
   $('title').textContent = TITLES[name];
   $('back').hidden = name === 'home';
   stopTimer(); stopVoice();
+  put($('decisions'));
+  if(name==='decisions')libraryReady.then(()=>{if(!$('decisions').hidden)decisionHub()});
+  exitStudy();exitStudy=()=>{};put($('study'));
+  if(name==='study')libraryReady.then(()=>{if(!$('study').hidden)studyHome()});
   if (name === 'home') renderHome();
   if (name === 'one') nextOne();
   if (name === 'talk') renderTalkSetup();
   if (name === 'stats') renderStats();
   if (name === 'library') libraryReady.then(renderLibrary);
+  if(name!=='library')put($('library'));
   if (name === 'settings') renderSettings();
 }
 function go(name) { if (location.hash.slice(1) !== name) location.hash = name === 'home' ? '' : name; else show(name); }
 window.addEventListener('hashchange', () => show(location.hash.slice(1) || 'home'));
-$('back').onclick = () => go('home');
+$('back').onclick = () => go($('library').hidden?'home':'study');
 document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
 function renderNet() { $('net').textContent = online() ? 'オンライン' : 'オフライン'; $('net').className = 'badge' + (online() ? ' on' : ''); }
 addEventListener('online', renderNet); addEventListener('offline', renderNet);
 
 function renderHome() {
+  if(library)$('libraryEntry').querySelector('small').textContent='厳選'+sets.厳選.length+'場面 ・ 今日の15分 ・ 復習 '+overdue().length+'件';
   $('homeCount').textContent = `応用例と関連する実例で練習（${QUESTIONS.length}問）`;
   const ai = useAI();
   $('homeTalk').textContent = ai ? 'AIと会話を練習' : '台本'+SCRIPTS.length+'本で会話を練習';
@@ -355,7 +384,7 @@ function nextOne(pinned) {
       el('p',{class:'hint'},careful?'不安や断りには、短くまじめに。笑いを求めず引こう。':'年齢や予定、体験は自分の事実に合わせて、一つだけ返そう。'),
       el('h3', {}, '次の一手'), el('div', {}, q.next),
       el('h3', {}, 'やめる合図'), el('div', {}, q.stop),
-      q.src && online() ? el('p', {class: 'src'}, el('a', {href: q.src.url, target: '_blank', rel: 'noopener'}, '元の動画 ▶（' + q.src.sec + '秒から）')) : null,
+      !library && q.src && online() ? el('p', {class: 'src'}, el('a', {href: q.src.url, target: '_blank', rel: 'noopener'}, '元の動画 ▶（' + q.src.sec + '秒から）')) : null,
       el('div', {class: 'row'}, ok, ng));
   };
   send.onclick = open;
@@ -497,8 +526,8 @@ function renderStats() {
     keys.map(k => { const v = m[k] || {ok: 0, ng: 0}, n = v.ok + v.ng; return el('tr', {}, el('td', {}, k), el('td', {class: 'n'}, v.ok), el('td', {class: 'n'}, v.ng), el('td', {class: 'n'}, n ? Math.round(v.ok / n * 100) + '%' : '—')); })));
   const stuck = el('div', {class: 'card'}, el('h2', {}, '詰まった問題（' + s.stuck.length + '）'),
     s.stuck.length ? s.stuck.map(q => el('details', {}, el('summary', {}, '「' + q.them + '」'), el('ul', {class: 'ex'}, q.examples.map((x,i) => el('li', {}, q.examples.length===3 ? el('small',{class:'hint'},'応用 '+(i+1)+'　') : null,x))))) : el('p', {class: 'hint'}, 'まだありません。'));
-  const reset = el('button', {class: 'btn ng wide', onclick: () => { if (confirm('出た・詰まったの記録と、書いた返しを全部消します。元に戻せません。消しますか？')) { stats = {}; saveStats(); store.del('kr.answers'); renderStats(); } }}, '記録を消す');
-  put($('statsBody'), table('種類ごと', VOCAB.KINDS, s.byKind), table('段階ごと', VOCAB.STAGES, s.byStage), stuck, reset);
+  const reset = el('button', {class: 'btn ng wide', onclick: () => { if (confirm('出た・詰まったの記録と、書いた返しを全部消します。元に戻せません。消しますか？')) { stats = {}; saveStats(); store.del('kr.answers');store.del('kr.v6');store.del('kr.practice');store.del('kr.daily');store.del('kr.decision');progress={};renderStats(); } }}, '記録を消す');
+  put($('statsBody'), library?report():null, table('種類ごと', VOCAB.KINDS, s.byKind), table('段階ごと', VOCAB.STAGES, s.byStage), stuck, reset);
 }
 
 // ---- 設定 ----
@@ -506,11 +535,13 @@ put($('sModel'), ...AI.MODELS.map(m => el('option', {value: m.id}, m.label)));
 let library, deck=[];
 function updateLibrary(message='') {
   $('lineStatus').textContent = library ? Object.keys(library.videos).length+'本 ・ '+library.count.toLocaleString('ja-JP')+'行　'+new Date(library.date).toLocaleDateString('ja-JP')+' 読み込み' : '未読み込み';
-  $('lineMessage').textContent = message;
+  if(message){put($('library'));put($('oneBody'))}$('lineMessage').textContent = message;
   $('lineRemove').disabled = !library;
   $('lineLoad').disabled = false;
-  deck=Core.exchanges(library);
-  $('libraryEntry').querySelector('small').textContent=library?deck.length+'場面 ・ 続けて返す練習 '+deck.filter(x=>x.next).length+'場面':'個人用のせりふを読み込んで練習する';
+  deck=Core.exchanges(library);sets=Study.build(deck);
+  const old=readObj('kr.practice');
+  for(const x of deck)if(!progress[x.key]&&old[x.key]?.miss)progress[x.key]={hits:0,tries:0,due:Study.day(),start:Study.day()-1};
+  $('libraryEntry').querySelector('small').textContent=library?'厳選'+sets.厳選.length+'場面 ・ 今日の15分 ・ 復習 '+overdue().length+'件':'個人用のせりふを読み込んで練習する';
 }
 const libraryReady = Core.privateLines('get').then(data => {library=data;updateLibrary();}).catch(()=>updateLibrary('このブラウザでは端末保存を利用できません。'));
 $('lineLoad').onclick = () => $('lineFile').click();
@@ -579,9 +610,10 @@ function actual(q){
     function draw(){
       const x=matches[j];
       put(box,el('h3',{},'本人の掛け合い　'+(j+1)+' / '+matches.length),
-        el('p',{class:'hint'},'共通の言葉がある場面です。状況の違いや自動認識の誤りに注意。'),sourceLink(x),
+        el('p',{class:'hint'},'共通の言葉がある場面です。状況の違いや自動認識の誤りに注意。'),row(sourceLink(x),star(x)),
         x.p.i?el('details',{class:'lines'},el('summary',{},'直前の会話'),x.v.lines.slice(Math.max(0,x.p.i-6),x.p.i).map(lineRow)):null,
         x.v.lines.slice(x.p.i,x.i).map(lineRow),follow(x),
+        x.lesson?el('details',{class:'lines'},el('summary',{},'この返しの考え方と応用'),insight(x,'厳選')):null,
         matches.length>1?el('div',{class:'row'},...[-1,1].map(n=>el('button',{class:'btn',onclick:()=>{j=(j+n+matches.length)%matches.length;draw();box.scrollIntoView({block:'start'});}},n===1?'別の実例 →':'← 前の実例'))):null);
     }
     draw();
@@ -622,13 +654,13 @@ function renderLibrary(){
     const current=targets[Math.floor(Math.random()*targets.length)];
     const {no,v,i,s,key,moments}=current;
     last=key;
-    const m=moments.find(m=>m[2]===mode)||moments[0];
+    const m=current.checked||moments.find(m=>m[2]===mode)||moments[0];
     const ta=el('textarea',{placeholder:'声に出すか、ここに自分の返しを書く','aria-label':'自分の返し'});
     const panel=el('div'), answer=el('div');
-    const mark=miss=>{stats[key]={miss,tries:(stats[key]?.tries||0)+1};store.set('kr.practice',JSON.stringify(stats));next();};
+    const mark=miss=>{gradeTurn(current,!miss);stats[key]={miss,tries:(stats[key]?.tries||0)+1};store.set('kr.practice',JSON.stringify(stats));next();};
     function reveal(){
       ta.disabled=true;
-      put(panel,el('h3',{},'本人の実際の返し'),follow(current,true),sourceLink(current),
+      put(panel,el('h3',{},'本人の実際の返し'),follow(current,true),row(sourceLink(current),star(current)),
         m ? el('details',{class:'lines'},el('summary',{},'この場面の解説 ・ '+m[2]),el('b',{},m[3]),el('p',{},m[4]),el('p',{},m[5]),
           v.lines.filter(([t])=>t>=m[0]&&t<=m[1]).map(lineRow)) : null,
         el('p',{class:'hint'},'どの言葉を拾った？ 返した後の反応は？ 断りには誘いを重ねず、会話を終える返しも試そう。'),
@@ -656,6 +688,395 @@ $('sModel').onchange = () => store.set('kr.model', $('sModel').value);
 $('sSec').onchange = () => { store.set('kr.sec', $('sSec').value); $('sSec').value = secs(); };
 $('sFont').onchange = () => { store.set('kr.font', $('sFont').value); applyFont(); };
 function applyFont() { document.documentElement.style.setProperty('--fs', store.get('kr.font', '16px')); }
+
+// ---- 本人の会話から学ぶ ----
+const button=(label,onclick,style='')=>el('button',{class:'btn '+style,onclick},label);
+const hint=t=>el('p',{class:'hint'},t);
+const row=(...kids)=>el('div',{class:'row'},...kids);
+const readObj=k=>{try{const v=JSON.parse(store.get(k,'{}'));return v&&typeof v==='object'?v:{}}catch{return {}}};
+let progress=readObj('kr.v6'),stars=readObj('kr.stars'),sets={},exitStudy=()=>{};
+function star(x){
+ const b=button('',()=>{if(stars[x.key])delete stars[x.key];else stars[x.key]=1;store.set('kr.stars',JSON.stringify(stars));sync()});
+ function sync(){b.textContent=stars[x.key]?'★ 保存済み':'☆ 保存';b.setAttribute('aria-pressed',String(!!stars[x.key]))}
+ sync();return b;
+}
+function gradeTurn(x,ok,ms,method,prediction){
+ const r=progress[x.key]=Study.grade(progress[x.key],ok);
+ if(prediction){
+   r.predictions=(r.predictions||0)+1;
+   r.aligned=(r.aligned||0)+Number(prediction===x.focus[0]);
+ }
+ if(ms!=null){
+   r[method]=(r[method]||0)+1;r[method+'Ms']=(r[method+'Ms']||0)+ms;
+   if(ms<=3000)r.fast=(r.fast||0)+1;
+ }
+ store.set('kr.v6',JSON.stringify(progress));
+}
+function overdue(){return deck.filter(x=>progress[x.key]?.due<=Study.day())}
+function report(){
+ const box=el('div',{class:'card'},el('h2',{},'実例の練習記録'));
+ const skills=new Map(),speed={voice:0,type:0,tap:0},count={...speed};let fast=0,total=0,aligned=0,predictions=0;
+ for(const x of deck){
+   const r=progress[x.key];if(!r)continue;
+   const v=skills.get(x.skill)||[0,0];v[0]+=r.hits;v[1]+=r.tries;skills.set(x.skill,v);
+   total+=r.tries;fast+=r.fast||0;aligned+=r.aligned||0;predictions+=r.predictions||0;
+   for(const k in count){count[k]+=r[k]||0;speed[k]+=r[k+'Ms']||0}
+ }
+ box.append(hint(total+'回答 ・ 今日の復習 '+overdue().length+'件 ・ 3秒以内 '+fast+'回'));
+ if(predictions)box.append(hint('厳選場面で解説と同じ着眼点を選んだ回数　'+aligned+' / '+predictions));
+ for(const [k,label] of Object.entries({voice:'音声検出',type:'入力開始',tap:'自己申告'}))if(count[k])box.append(hint(label+' 平均 '+(speed[k]/count[k]/1000).toFixed(2)+'秒（'+count[k]+'回）'));
+ for(const [name,[n,d]] of [...skills].sort((a,b)=>b[1][1]-a[1][1])){
+   box.append(el('div',{class:'score'},el('span',{},name),el('progress',{value:n,max:d}),el('small',{},n+'/'+d)));
+ }
+ box.append(hint('型別の「出た」回数 ／ 練習数。自己評価で記録します。'));
+ const scheduled=deck.filter(x=>progress[x.key]?.due).sort((a,b)=>progress[a.key].due-progress[b.key].due);
+ if(scheduled.length)box.append(el('details',{},el('summary',{},'復習予定 '+scheduled.length+'件'),scheduled.map(x=>hint((progress[x.key].due<=Study.day()?'今日':(progress[x.key].due-Study.day())+'日後')+' ・ #'+x.no+' '+stamp(x.s)+' '+x.p.text.slice(0,24)))));
+ return box;
+}
+// 解説の時刻・場面の観察・練習上の判断は分けて表示する。
+function principle(k,auto=false){
+ const [name,f,t,why,yes,no]=Decisions.rules[k];
+ return el('div',{class:'insight'},el('b',{},name),hint((auto?'語句からの関連候補 ・ ':'参考にした解説 ・ ')+'FILE '+f+' '+stamp(+t)),
+   el('div',{},why),el('h3',{},'練習で試すこと'),el('div',{},yes),hint(no));
+}
+function decisionNote(v,m){
+ const entry=Decisions.index[v.id],idx=v.moments.indexOf(m);
+ if(!entry||idx<0)return null;
+ const [pick,k,note,tags]=entry,t=tags[idx];
+ if(!t||t[0]!==m[0]||t[1]!==m[1])return null;
+ const manual=pick===idx, keys=manual?[k]:[...t[2]];
+ if(!keys.length)return null;
+ return el('details',{class:'lines'},el('summary',{},manual?'本人の解説と比べる':'関連しそうな判断基準（自動候補）'),
+   manual?el('div',{class:'mine'},note):hint('場面の要約に含まれる語から抽出。本人がこの場面について説明したものではありません。'),
+   keys.map(key=>principle(key,!manual)));
+}
+function decisionHub(){
+ exitStudy();
+ const host=$('decisions'),nav=el('div',{class:'field'}),view=el('div'),tabs=el('div',{class:'row'});
+ const available=Object.entries(library?.videos||{}).filter(([,v])=>Decisions.index[v.id]);
+ const rules=Object.entries(Decisions.rules);
+ const history=readObj('kr.decision');
+ const dropdown=(name,entries,change)=>{
+   const s=el('select',{'aria-label':name},entries.map(([value,label])=>el('option',{value},label)));
+   s.onchange=()=>change(s.value);return s;
+ };
+ const optionRules=rules.map(([k,r])=>[k,r[0]]);
+ function page(f){
+   for(const [fn,b] of buttons){b.classList.toggle('primary',f===fn);b.setAttribute('aria-pressed',String(f===fn))}
+   put(nav);put(view);f();
+ }
+ function lessons(){
+   const pick=dropdown('解説を選ぶ',Decisions.chapters.map(([name],i)=>[i,'FILE '+(i+1)+'　'+name]),render);
+   function render(i){
+     const [title,sections]=Decisions.chapters[i];
+     put(view,el('div',{class:'card'},el('h2',{},title),hint('左の時刻は本人の解説動画。自動文字起こしを基に要約しました。'),
+       sections.map(([s,why,check,t],j)=>el('details',{class:'lines',open:j===0},el('summary',{},stamp(s)+'　'+why),el('div',{class:'mine'},check),hint(t==='-'?'実例側の時刻は未照合':'実例 FILE '+(+i+1)+'　'+stamp(+t))))),
+       row(button('2本を比較',()=>{page(pairs);const sel=nav.querySelector('select');sel.value=i;sel.onchange();nav.scrollIntoView()}),button('判断を練習する',()=>{page(drills);choose(rules.find(([,r])=>+r[1]===+i+1)?.[0]||'A');nav.scrollIntoView()},'primary')));
+   }
+   put(nav,pick);render(0);
+ }
+ let choose;
+ function drills(){
+   const pick=dropdown('判断基準を選ぶ',optionRules,k=>choose(k)),meter=hint('');
+   put(nav,pick,meter);
+   choose=k=>{
+     pick.value=k;
+     meter.textContent='経験した判断 '+rules.filter(([a])=>history[a]?.tries).length+' / '+rules.length+' ・ この判断で練習方針と一致 '+(history[k]?.hits||0)+' / '+(history[k]?.tries||0)+'回';
+     const [q,good,alt,reason]=Decisions.drills[k],choices=el('div',{class:'menu'}),answer=el('div');
+     const mine=el('textarea',{placeholder:'まず自分の言葉で返す（任意）','aria-label':'自分ならどう返す？'});
+     const options=[good,alt];if(Math.random()<.5)options.reverse();
+     function reveal(value){
+       const hit=value===good;
+       const r=history[k]||{hits:0,tries:0};
+       history[k]={hits:r.hits+Number(hit),tries:r.tries+1};store.set('kr.decision',JSON.stringify(history));
+       mine.disabled=true;
+       put(choices,hint('選んだ返し　'+value));
+       put(answer,el('h3',{},hit?'練習方針と一致':'別の返し方も比べよう'),el('div',{class:'mine'},good),el('p',{},reason),principle(k),
+         row(button('実例で確かめる',()=>{page(cases);applyFilter(k)}),button('次の判断',()=>{choose(rules[(pick.selectedIndex+1)%rules.length][0]);nav.scrollIntoView()},'primary')));
+     }
+     put(choices,options.map(t=>button(t,()=>reveal(t))));
+     put(view,el('div',{class:'card'},hint('応用問題 ・ 創作'),el('div',{class:'say'},q),mine,el('h3',{},'どちらを選ぶ？'),choices,answer));
+   };
+   choose(rules.slice().sort(([a],[b])=>(history[a]?.tries||0)-(history[b]?.tries||0))[0][0]);
+ }
+ let applyFilter;
+ function cases(){
+   if(!available.length){
+     applyFilter=()=>{};
+     put(view,el('div',{class:'card'},hint('設定で従来の「せりふ_読み込み用.json」を読み込むと、元の字幕と照合できます。'),button('設定を開く',()=>go('settings'))));return;
+   }
+   const filter=dropdown('観点で絞る',[['','全動画'],...optionRules,['-','判定保留']],k=>applyFilter(k));
+   const videos=dropdown('分析した動画',[],()=>render()),moments=dropdown('場面を選ぶ',[],()=>display());
+   let pool=[],v,entry;
+   put(nav,filter,videos,moments);
+   applyFilter=k=>{
+     filter.value=k;pool=available.filter(([,x])=>!k||Decisions.index[x.id][1]===k);
+     put(videos,pool.map(([no,x],j)=>el('option',{value:j},'#'+no+' '+x.title)));
+     videos.hidden=moments.hidden=!pool.length;
+     if(!pool.length)return put(view,hint('読み込んだ動画にはこの観点の代表場面がありません。'));
+     render();
+   };
+   function render(){
+     v=pool[videos.selectedIndex][1];entry=Decisions.index[v.id];
+     const [idx]=entry;
+     moments.hidden=!v.moments.length;
+     put(moments,v.moments.map((m,i)=>el('option',{value:i},(i===idx?'★ 代表　':'')+stamp(m[0])+'　'+m[3])));
+     moments.value=String(idx);if(moments.selectedIndex<0&&v.moments.length)moments.selectedIndex=0;
+     display();
+   }
+   function display(){
+     const [idx,k,note,tags]=entry,i=moments.selectedIndex,m=v.moments[i];
+     const move=step=>{videos.selectedIndex=(videos.selectedIndex+step+pool.length)%pool.length;render();nav.scrollIntoView()};
+     const pager=row(button('前の動画',()=>move(-1)),button('次の動画',()=>move(1)));
+     if(!m)return put(view,el('div',{class:'card'},k==='-'?note:'場面の時刻がありません。',pager));
+     const lines=v.lines.filter(l=>l[0]>=m[0]&&l[0]<=m[1]);
+     const known=lines.some(l=>l[1]==='男性')&&lines.some(l=>l[1].startsWith('相手'));
+     const matched=tags[i]&&tags[i][0]===m[0]&&tags[i][1]===m[1];
+     const manual=matched&&idx===i;
+     const card=el('div',{class:'card'},hint((videos.selectedIndex+1)+' / '+pool.length+' 本　'+stamp(m[0])+'〜'+stamp(m[1])+' ・ '+m[2]),
+       el('h2',{},m[3]),known?null:hint('話者の区別または応答が不十分です。映像と照合してください。'),
+       el('details',{class:'lines',open:true},el('summary',{},'その場の字幕（自動認識）'),lines.map(lineRow)),
+       online()?el('a',{class:'src',href:'https://www.youtube.com/watch?v='+v.id+'&t='+Math.floor(m[0])+'s',target:'_blank',rel:'noopener'},'▶ 元動画で確認'):null,
+       el('h3',{},'会話の流れ'),el('div',{},m[4]),el('h3',{},'反応の記録'),el('div',{},m[5]));
+     if(manual)card.append(el('h3',{},'この場面の読み（独自の解釈）'),el('div',{class:'mine'},note),principle(k),
+       button('この判断を別の場面で試す',()=>{page(drills);choose(k);nav.scrollIntoView()},'primary wide'));
+     else card.append(decisionNote(v,m)||hint('確かな対応は見つかりません。この場面は観察のみ。'));
+     put(view,card,pager);
+   }
+   applyFilter('');
+ }
+ function pairs(){
+   const pick=dropdown('比較する組',Decisions.pairs.map(([a,b],i)=>[i,'FILE '+(i+1)+' の応用　#'+a+' と #'+b]),draw);
+   put(nav,pick);
+   function draw(i){
+     const [a,b,q,why,tip]=Decisions.pairs[i];
+     const card=el('div',{class:'card'},hint('別の動画への応用 ・ 独自の比較'),el('h2',{},q));
+     let ready=true;
+     for(const n of [a,b]){
+       const v=library?.videos?.[n],entry=Decisions.index[v?.id],m=v?.moments[entry?.[0]];
+       if(!m||m[0]!==entry[3][entry[0]][0]){ready=false;continue}
+       card.append(el('h3',{},'#'+n+'　'+stamp(m[0])+'　'+m[3]),el('div',{class:'mine'},m[5]),
+       el('details',{class:'lines'},el('summary',{},'前後の字幕を確かめる'),v.lines.filter(l=>l[0]>=m[0]-3&&l[0]<=m[1]+3).map(lineRow)));
+     }
+     if(!ready)card.append(hint('元の反応も比べるには設定でせりふを読み込んでください。'),button('設定を開く',()=>go('settings')));
+     const answer=el('div'),mine=el('textarea',{'aria-label':'二つの反応の違い',placeholder:'どの言葉や動きで判断を変える？'});
+     card.append(mine,answer);
+     answer.append(button('判断の違いを見る',()=>{
+       put(answer,el('p',{},why),el('div',{class:'mine'},tip),row(button('解説に戻る',()=>{page(lessons);const sel=nav.querySelector('select');sel.value=i;sel.onchange();nav.scrollIntoView()}),button('次の比較',()=>{pick.selectedIndex=(+i+1)%6;draw(pick.value);nav.scrollIntoView()},'primary')));
+     },'primary wide'));
+     put(view,card);
+   }
+   draw(0);
+ }
+ const buttons=[[lessons,'解説6本'],[pairs,'2本比較'],[drills,'判断練習'],[cases,'動画別']];
+ for(const pair of buttons){const fn=pair[0];pair[1]=button(pair[1],()=>page(fn));tabs.append(pair[1])}
+ put(host,hint('解説の要約、他の動画への当てはめ、創作例を区別して学びます。'),tabs,nav,view);page(lessons);
+}
+
+function insight(x,mode){
+ const l=x.lesson,m=x.checked||x.moments.find(a=>a[2]===({ユーモア:'冗談',話題転換:'移行'})[mode])||x.m;
+ const box=el('div',{class:'insight'},el('b',{},x.skill),hint(l?'映像照合済みの場面 ・ 発言からの解釈':'場面単位の分析 ・ 自動文字起こしを含みます'));
+ const point=(a,b)=>{box.append(el('h3',{},a),el('div',{},b))};
+ point('① 何を拾う？',l?.[3]||Study.tips[x.skill]||'相手の最後の一言で、もう少し聞きたいところを一つ選ぶ。');
+ if(m)point('② この場面で起きたこと',m[4]);
+ else point('② 返しの形',/[？?]/.test(x.t.text)?'問いかけが入る。何を相手に委ねたか確認する。':'質問を挟まずに返している。どこで相手に話す番を渡したか確認する。');
+ point('③ 反応とつなぎ方',l?.[4]||m?.[5]|| (x.reaction?'「'+x.reaction.text+'」の後、同じ話を続けるか、区切るかを考える。':'続く反応は確認できません。'));
+ const related=m&&decisionNote(x.v,m);if(related)box.append(related);
+ if(l){
+   const panel=el('div'),input=el('textarea',{placeholder:'同じ考え方で、別の場面に返す','aria-label':'応用の返し'});
+   box.append(el('h3',{},'④ 別の場面で試す（創作）'),el('b',{},l[5]),input,panel);
+   panel.append(button('応用例と反応別の続け方',()=>put(panel,el('div',{class:'mine'},l[6]),hint(l[7]))));
+ }
+ return box;
+}
+function studyHome(){
+ exitStudy();
+ const host=$('study');
+ if(!library||!deck.length)return put(host,el('div',{class:'card'},el('h2',{},'本人の会話を教材にする'),hint('設定から「せりふ_読み込み用.json」を選んでください。せりふと録音はAIに送りません。'),button('設定を開く',()=>go('settings'),'primary')));
+ const menu=el('div',{class:'menu'});
+ const today=readObj('kr.daily');
+ const minutes=today.day===Study.day()?Math.min(15,Math.floor(today.elapsed/60000)):0;
+ function tile(key,label,desc,action,primary=false){
+   menu.append(el('button',{class:'btn'+(primary?' feature':''),onclick:action||(()=>session(key))},el('b',{},label),el('small',{},desc)));
+ }
+ tile('厳選','本人ならどう返す？  •  厳選'+sets.厳選.length+'場面','返しを予想 → 考え方を読む → 別の場面で試す',null,true);
+ tile('毎日','今日の15分　'+minutes+' / 15分','瞬発力・ユーモア・話題転換・ラリー・復習を各3分');
+ tile('復習','復習 '+overdue().length+'件　／　お気に入り '+deck.filter(x=>stars[x.key]).length+'件','詰まった日から1・3・7日後に再出題');
+ tile('瞬発力','3秒で返す','声・入力・タップで反応時間を測る');
+ tile('ユーモア','ユーモアの型','立場の逆転・自分の状態・言葉拾いなど');
+ tile('話題転換','話題をつなぐ','話の終わりに、次の話題への橋渡しを考える');
+ tile('連続ラリー','連続ラリー','実際の会話を5〜10往復。自分の回答と見比べる');
+ tile('声と間','声と間をまねる','録音して元動画と聞き比べる');
+ tile('本人なら','全場面から予想する',deck.length+'場面 ・ 相手の返しも確認');
+ tile('検索','動画とせりふを検索','動画指定・全文検索・従来の練習',()=>go('library'));
+ put(host,menu,el('br'),report());
+}
+function session(initial){
+ exitStudy();
+ const host=$('study'),daily=initial==='毎日',top=el('div',{class:'card'}),body=el('div'),clock=el('b'),bar=el('progress',{max:900000}),filters=el('div',{class:'field'});
+ let mode=initial,subset='',last='',remaining=0,dispose=()=>{},paused=false,finished=false;
+ const saved=readObj('kr.daily');let elapsed=daily&&saved.day===Study.day()&&saved.elapsed<900000?saved.elapsed:0;
+ const save=()=>{if(daily)store.set('kr.daily',JSON.stringify({day:Study.day(),elapsed}))};
+ const pause=button('一時停止',()=>{paused=!paused;pause.textContent=paused?'再開':'一時停止';body.hidden=paused;if(paused)dispose();else next()});
+ top.append(row(button('メニュー',studyHome),daily?pause:null),clock,filters);
+ if(daily)top.append(bar,hint('画面を離れると時間は止まります。各3分で自動切替。復習がなければ苦手な場面を優先。'));
+ put(host,top,body);
+ let tick,then=Date.now();
+ function stop(){clearInterval(tick);dispose();save();finished=true;document.removeEventListener('visibilitychange',visibility)}
+ function visibility(){if(document.hidden)disposeRecording();then=Date.now()}
+ let disposeRecording=()=>{};
+ document.addEventListener('visibilitychange',visibility);
+ exitStudy=stop;
+ function time(){
+   const now=Date.now();
+   if(!paused&&!document.hidden)elapsed=Math.min(900000,elapsed+Math.min(1000,now-then));
+   then=now;bar.value=elapsed;
+   if(elapsed>=900000){stop();put(host,el('div',{class:'card'},el('h2',{},'今日の15分、完了！'),button('メニューへ',studyHome)),report());return}
+   const n=Math.floor(elapsed/180000);
+   clock.textContent=(n+1)+' / 5　'+Study.modes[n]+'　残り '+stamp(Math.ceil(((n+1)*180000-elapsed)/1000));
+   if(mode!==Study.modes[n]){mode=Study.modes[n];next()}
+   save();
+ }
+ function options(values,label){
+   const s=el('select',{'aria-label':label},values.map(([v,t])=>el('option',{value:v},t)));
+   s.onchange=()=>{subset=s.value;next()};filters.append(s);
+ }
+ if(mode==='厳選')options([['','順番に練習'],...sets.厳選.map((x,i)=>[x.key,(i+1)+' ・ #'+x.no+'　'+stamp(x.s)])],'厳選場面');
+ if(mode==='ユーモア')options([['','すべての型'],...[...new Set(sets[mode].map(x=>x.skill))].map(k=>[k,k])],'ユーモアの型');
+ if(mode==='復習')options([['','今日の復習'],['星','お気に入り'],['苦手','復習待ちを含む']],'復習の種類');
+ if(mode==='連続ラリー')options(Array.from({length:6},(_,i)=>[i+5,(i+5)+'往復']),'往復数');
+ function next(){
+   if(finished)return;
+   dispose();
+   let list=sets[mode]||[];
+   if(mode==='復習'){
+     list=subset==='星'?deck.filter(x=>stars[x.key]):subset==='苦手'?deck.filter(x=>progress[x.key]?.due):overdue();
+     if(daily&&!list.length){
+       list=deck.filter(x=>progress[x.key]&&progress[x.key].tries>progress[x.key].hits);
+       if(!list.length)list=sets.厳選.length?sets.厳選:deck;
+     }
+   }
+   if(mode==='厳選'&&subset)list=list.filter(x=>x.key===subset);
+   if(mode==='ユーモア'&&subset)list=list.filter(x=>x.skill===subset);
+   remaining=mode==='連続ラリー'?Number(subset||5):1;
+   if(remaining>1)list=list.filter(x=>x.depth>=remaining);
+   if(!daily)clock.textContent=mode+'　'+list.length+'場面';
+   if(!list.length)return put(body,el('div',{class:'card'},mode==='復習'?'該当する場面はありません。練習中に「☆ 保存」か「要復習」を選びます。':'この条件に合う場面はありません。',row(button('メニューへ',studyHome))));
+   if(list.length>1)list=list.filter(x=>x.key!==last);
+   const low=list.reduce((n,x)=>Math.min(n,progress[x.key]?.tries||0),Infinity);
+   const candidates=list.filter(x=>(progress[x.key]?.tries||0)===low);
+   const x=mode==='厳選'?candidates[0]:candidates[Math.floor(Math.random()*candidates.length)];
+   last=x.key;
+   ask(x,remaining,[]);
+ }
+ function ask(x,left,log){
+   dispose();
+   let choice=null;
+   if(x.focus&&!['瞬発力','連続ラリー','声と間'].includes(mode)){
+     const opts=x.focus.slice();
+     for(let i=opts.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[opts[j],opts[i]]=[opts[i],opts[j]]}
+     choice=el('select',{'aria-label':'どこに注目する？'},el('option',{value:''},'どこに注目する？（任意）'),opts.map(t=>el('option',{value:t},t)));
+   }
+   const rapid=mode==='瞬発力',tone=mode==='声と間',card=el('div',{class:'card'}),prompt=el('div'),panel=el('div'),recording=el('div'),audio=el('div'),timing=hint(''),text=el('textarea',{placeholder:'声で答えるか、ここに書く','aria-label':'予想した返し'});
+   let active=true,start=0,ms=null,method='tap',watch,stream,ctx,rec,url,frame,shown=false,started=false;
+   let micTimeout;
+   function silence(){
+     clearTimeout(micTimeout);cancelAnimationFrame(frame);if(rec?.state==='recording')rec.stop();
+     stream?.getTracks().forEach(t=>t.stop());if(ctx&&ctx.state!=='closed')ctx.close();
+   }
+   disposeRecording=silence;
+   dispose=()=>{active=false;clearInterval(watch);silence();if(url)URL.revokeObjectURL(url)};
+   const freeze=k=>{
+     if(ms!=null||!start||shown)return;
+     ms=Math.round(performance.now()-start);method=k;clearInterval(watch);
+     timing.textContent=(ms/1000).toFixed(2)+'秒 ・ '+({voice:'音声検出',type:'入力開始',tap:'自己申告'})[k]+(ms<=3000?'　3秒以内':'');
+   };
+   text.oninput=()=>freeze('type');
+   const tap=button('声に出せた',()=>{freeze('tap');tap.disabled=true});
+   const mic=button('録音する',record);
+   const notice=hint('録音はこの画面だけで再生できます。保存・送信しません。');
+   async function record(){
+     if(rec?.state==='recording'){silence();return}
+     mic.disabled=true;
+     try{
+       const AC=window.AudioContext||window.webkitAudioContext;
+       if(rapid&&AC){ctx=new AC();await ctx.resume()}
+       if(!active||shown)return;
+       const media=await navigator.mediaDevices.getUserMedia({audio:true});
+       if(!active||shown||document.hidden){mic.disabled=false;media.getTracks().forEach(t=>t.stop());silence();return}
+       stream=media;rec=new MediaRecorder(stream);
+       const chunks=[];
+       rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+       rec.onstop=()=>{
+         media.getTracks().forEach(t=>t.stop());if(!active)return;
+         if(url)URL.revokeObjectURL(url);
+         url=URL.createObjectURL(new Blob(chunks,{type:rec.mimeType}));put(audio,el('audio',{controls:true,src:url}));
+         mic.textContent='録り直す';mic.disabled=false;notice.textContent='自分の録音 ・ 次の場面に進むと消えます。';
+       };
+       rec.start();micTimeout=setTimeout(silence,60000);mic.textContent='録音を止める';mic.disabled=false;
+       notice.textContent='録音中 ・ 最長60秒。周囲の音にも反応します。';
+       if(!started)begin();
+       if(ctx&&ms==null){
+         const meter=ctx.createAnalyser();meter.fftSize=1024;ctx.createMediaStreamSource(stream).connect(meter);
+         const samples=new Float32Array(meter.fftSize);let hits=0;
+         function listen(){
+           if(!active||ms!=null||shown)return;
+           meter.getFloatTimeDomainData(samples);
+           hits=samples.reduce((a,n)=>a+n*n,0)/samples.length>0.0009?hits+1:0;
+           if(hits>=3)freeze('voice');else frame=requestAnimationFrame(listen);
+         }
+         listen();
+       }
+     }catch{silence();mic.disabled=true;notice.textContent='録音が使えません。文字入力か自己申告で練習できます。';if(active&&!started)begin()}
+   }
+   put(recording,row(mic,rapid?tap:null),notice,audio);
+   function begin(){
+     if(started||!active)return;started=true;tap.hidden=false;
+     const prev=x.v.lines.slice(Math.max(0,x.p.i-4),x.p.i);
+     put(prompt,prev.length&&!rapid?el('details',{open:mode!=='連続ラリー'||!log.length},el('summary',{},'直前の流れ'),prev.map(lineRow)):null,
+       el('div',{class:'say'},x.p.text),choice?el('div',{class:'field'},choice):null,timing,text);
+     put(panel,row(button('本人の返しを見る',reveal,'primary'),button('別の場面',()=>{if(mode==='厳選'&&subset){subset='';filters.querySelector('select').value=''}next()})));
+     start=performance.now();
+     if(rapid)watch=setInterval(()=>{const t=performance.now()-start;timing.textContent=t<3000?'残り '+((3000-t)/1000).toFixed(1)+'秒':'3秒経過 ・ 続けてOK'},80);
+   }
+   function reveal(){
+     shown=true;clearInterval(watch);silence();mic.hidden=tap.hidden=true;
+     const mine=text.value.trim();text.disabled=true;
+     if(choice)choice.disabled=true;
+     const prediction=choice?.value;
+     const hist=[...log,{x,mine}];
+     const advance=ok=>{
+       gradeTurn(x,ok,rapid?ms:null,method,prediction);
+       if(left>1&&x.next)ask(x.next,left-1,hist);
+       else if(remaining>1){
+         dispose();put(body,el('div',{class:'card'},el('h2',{},hist.length+'往復の振り返り'),hist.map(({x,mine})=>el('div',{class:'insight'},el('b',{},x.p.text),hint('自分　'+(mine||'口頭・未記入')),el('div',{},'本人　'+x.t.text),star(x))),button('次のラリー',next,'primary')));
+       }else {
+         if(mode==='厳選'&&subset){subset='';filters.querySelector('select').value=''}
+         next();
+       }
+     };
+     const answer=x.v.lines.slice(x.i,x.t.to).map(lineRow);
+     put(panel,el('h3',{},'本人の返し'),answer,
+       choice?el('div',{class:'mine'},el('b',{},'映像から読める着眼点　'+x.focus[0]),hint(prediction?(prediction===x.focus[0]?'着眼点は同じ。相手が返せるところで短く切れた？':'あなたは「'+prediction+'」を選択。同じ場面を「'+x.focus[0]+'」から言い直すと？'):'一つの解釈です。他の答えも成立します。')):null,
+       mine?hint(Study.compare(mine,x.t.text)):hint('自分の言葉と、本人が最初に拾った言葉を聞き比べよう。'),
+       x.reaction?el('div',{},el('h3',{},'実際の相手の反応'),x.v.lines.slice(x.reaction.i,x.reaction.to).map(lineRow)):null,
+       row(sourceLink(x),star(x)),tone?hint('元動画と録音を交互に再生。返すまでの間、最初の音の強さ、語尾の上がり下がりを一つずつ比べます。'):null,
+       remaining===1?insight(x,mode):el('details',{},el('summary',{},'この場面の解説（続きの内容を含む）'),insight(x,mode)),
+       remaining===1&&x.next?el('details',{},el('summary',{},'この後の実際の掛け合い'),follow(x.next)):null,
+       hint('発言と反応は元の会話です。笑いや短い返事だけで同意と判断せず、断りには引こう。'),
+       row(button('出た',()=>advance(true),'ok'),button('要復習',()=>advance(false),'ng')),
+       button('もう一度試す',()=>ask(x,left,log)));
+   }
+   card.append(hint('#'+x.no+'　'+stamp(x.p.s)+'　'+(remaining>1?(remaining-left+1)+' / '+remaining+'往復　':'')+'自動文字起こし'),el('h2',{},({瞬発力:'3秒以内に声を出す',声と間:'まず自分の声を録音',話題転換:'次の話にどうつなげる？',ユーモア:'どこで笑いをつくる？'})[mode]||'本人ならどう返す？'),prompt,recording,panel);
+   put(body,card);host.scrollIntoView({block:'start'});
+   if(rapid){
+     put(prompt,hint('マイク準備後に出題し、最初の音を検出します。'),row(button('入力・タップで開始',begin)));
+     mic.textContent='マイクで開始';tap.hidden=true;
+
+   }else begin();
+ }
+ if(daily){tick=setInterval(time,500);time()}else next();
+}
 
 applyFont(); renderNet(); show(location.hash.slice(1) || 'home');
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js');
