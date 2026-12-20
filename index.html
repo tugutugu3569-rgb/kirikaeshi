@@ -104,6 +104,7 @@ progress{width:100%;accent-color:var(--done)}
 #study .src{display:inline-flex;align-items:center;padding:8px}
 #study .card .btn{margin:3px 0}
 #study summary{padding:8px 0}
+#lab{overflow-wrap:anywhere}#lab select,#lab textarea,#lab audio{width:100%;max-width:100%;margin:6px 0}#lab .row{flex-wrap:wrap}#lab .btn{white-space:normal}#lab .card{margin-top:12px}#lab summary{cursor:pointer}#lab pre{white-space:pre-wrap;font:inherit}
 </style>
 </head>
 <body>
@@ -116,6 +117,7 @@ progress{width:100%;accent-color:var(--done)}
 
   <section id="home">
     <div class="menu">
+      <button class="btn feature" data-go="lab"><b>判断から返しを作る</b><small>v8 ・ 5段階の実例練習、分岐、声と間</small></button>
       <button class="btn feature" data-go="decisions"><b>本人の解説から学ぶ</b><small>6本の解説 ・ 13の判断基準 ・ 動画別の分析</small></button>
       <button class="btn" id="libraryEntry" data-go="study"><b>本人の掛け合いで練習</b><small>厳選22場面 ・ 今日の15分 ・ 復習</small></button>
       <button class="btn" data-go="one"><b>一言で切り返す</b><small id="homeCount"></small></button>
@@ -125,6 +127,7 @@ progress{width:100%;accent-color:var(--done)}
     </div>
   </section>
 
+  <section id="lab" hidden></section>
   <section id="decisions" hidden></section>
   <section id="study" hidden></section>
   <section id="one" hidden>
@@ -176,7 +179,7 @@ progress{width:100%;accent-color:var(--done)}
   <section id="library" hidden></section>
   <section id="settings" hidden>
     <div class="card">
-      <h2>個人用のせりふ</h2><p class="hint">アプリ版 v7 ・ 本人の返しを考える練習</p>
+      <h2>個人用のせりふ</h2><p class="hint">アプリ版 v8 ・ 本人の返しを考える練習</p>
       <p class="hint">このブラウザだけに保存します。AIには送りません。ブラウザのデータを消すと再読み込みが必要です。</p>
       <input type="file" id="lineFile" accept=".json,application/json" hidden>
       <div class="row"><button class="btn primary" id="lineLoad" disabled>せりふを読み込む</button><button class="btn" id="lineRemove" disabled>消す</button></div>
@@ -206,6 +209,8 @@ progress{width:100%;accent-color:var(--done)}
 <script src="script.js"></script>
 <script src="ai.js"></script>
 <script src="voice.js"></script>
+<script src="evidence.js"></script>
+<script src="coach.js"></script>
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
@@ -242,13 +247,15 @@ function saveAnswer(id, text) {
 }
 
 // ---- 画面の切り替え ----
-const TITLES = {decisions:'本人の解説から学ぶ',study:'本人の掛け合いで練習',library:'動画とせりふを検索', home: '俺の切り返し', one: '一言で切り返す', talk: '続けて話す', stats: '記録', settings: '設定'};
+const TITLES = {lab:"判断から返しを作る",decisions:'本人の解説から学ぶ',study:'本人の掛け合いで練習',library:'動画とせりふを検索', home: '俺の切り返し', one: '一言で切り返す', talk: '続けて話す', stats: '記録', settings: '設定'};
 function show(name) {
   if (!Object.hasOwn(TITLES,name)) name='home';
   for (const s of Object.keys(TITLES)) $(s).hidden = s !== name;
   $('title').textContent = TITLES[name];
   $('back').hidden = name === 'home';
   stopTimer(); stopVoice();
+  Coach.close();put($('lab'));
+  if(name==='lab')libraryReady.then(()=>{if(!$('lab').hidden)Coach.open()});
   put($('decisions'));
   if(name==='decisions')libraryReady.then(()=>{if(!$('decisions').hidden)decisionHub()});
   exitStudy();exitStudy=()=>{};put($('study'));
@@ -744,11 +751,12 @@ function decisionNote(v,m){
  if(!entry||idx<0)return null;
  const [pick,k,note,tags]=entry,t=tags[idx];
  if(!t||t[0]!==m[0]||t[1]!==m[1])return null;
- const manual=pick===idx, keys=manual?[k]:[...t[2]];
+ const manual=pick===idx, verified=Coach.match(v,idx);
+ const keys=manual?[k]:verified?(verified[0]==='N'?[]:[verified[0]]):[...t[2]];
  if(!keys.length)return null;
- return el('details',{class:'lines'},el('summary',{},manual?'本人の解説と比べる':'関連しそうな判断基準（自動候補）'),
-   manual?el('div',{class:'mine'},note):hint('場面の要約に含まれる語から抽出。本人がこの場面について説明したものではありません。'),
-   keys.map(key=>principle(key,!manual)));
+ return el('details',{class:'lines'},el('summary',{},manual?'本人の解説と比べる':verified?'場面別の読み（仮説）':'関連しそうな判断基準（自動候補）'),
+   manual?el('div',{class:'mine'},note):verified?hint(verified[2]+' ・ 見出しから選んだ観点です。本人の意図は未確認です。'):hint('場面の要約に含まれる語から抽出。本人がこの場面について説明したものではありません。'),
+   keys.map(key=>principle(key,!manual&&!verified)));
 }
 function decisionHub(){
  exitStudy();
@@ -841,6 +849,7 @@ function decisionHub(){
      if(manual)card.append(el('h3',{},'この場面の読み（独自の解釈）'),el('div',{class:'mine'},note),principle(k),
        button('この判断を別の場面で試す',()=>{page(drills);choose(k);nav.scrollIntoView()},'primary wide'));
      else card.append(decisionNote(v,m)||hint('確かな対応は見つかりません。この場面は観察のみ。'));
+     if(Coach.match(v,i))card.append(button('この場面で練習',()=>Coach.jump(v.id,i),'wide'));
      put(view,card,pager);
    }
    applyFilter('');
