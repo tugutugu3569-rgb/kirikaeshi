@@ -48,6 +48,57 @@
     return {byKind, byStage, stuck};
   }
 
-  const Core = {ALL, filterQuestions, pickNext, record, loadStats, summarize};
+  // Import is isolated from the chat, statistics and network code.
+  function parseLines(text) {
+    const bad = () => { throw new Error('せりふ_読み込み用.json を選んでください。'); };
+    if (typeof text !== 'string' || text.length > 12000000) bad();
+    let data;
+    try { data = JSON.parse(text.replace(/^\uFEFF/, '')); } catch { bad(); }
+    if (data?.version !== 1 || !data.videos || typeof data.videos !== 'object' || Array.isArray(data.videos)) bad();
+    const videos = {};
+    let count = 0;
+    for (const [key,v] of Object.entries(data.videos)) {
+      if (!/^[1-9]\d{0,4}$/.test(key) || typeof v?.id !== 'string' || !/^[\w-]{11}$/.test(v.id) ||
+          typeof v.title !== 'string' || !v.title.trim() || !Array.isArray(v.lines) || !v.lines.length) bad();
+      let prev = -1;
+      for (const line of v.lines) {
+        if (!Array.isArray(line) || line.length !== 3) bad();
+        const [s,who,u] = line;
+        if (!Number.isFinite(s) || s < 0 || s < prev || !['男性','相手','相手2','不明','注記'].includes(who) ||
+            typeof u !== 'string' || !u.trim()) bad();
+        prev = s; count++;
+      }
+      const moments = v.moments ?? [];
+      if (!Array.isArray(moments) || !moments.every(m => Array.isArray(m) && m.length===6 &&
+          Number.isFinite(m[0]) && Number.isFinite(m[1]) && m[0]>=0 && m[1]>m[0] &&
+          m.slice(2).every(x=>typeof x==='string'))) bad();
+      videos[key] = {id:v.id,title:v.title,lines:v.lines,moments};
+    }
+    if (!count) bad();
+    return {videos,count,date:Date.now()};
+  }
+  function excerpt(db,src) {
+    const v = db?.videos?.[src?.no];
+    if (!v || !Number.isFinite(src.sec) || (src.url && new URL(src.url).searchParams.get('v') !== v.id)) return [];
+    return v.lines.filter(([s]) => s >= src.sec-10 && s <= src.sec+20);
+  }
+  function privateLines(action,value) {
+    return new Promise((resolve,reject) => {
+      const request = indexedDB.open('kirikaeshi-private-v1',1);
+      request.onupgradeneeded = () => request.result.createObjectStore('records');
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => {
+        const db = request.result;
+        try {
+          const tx = db.transaction('records',action === 'get' ? 'readonly' : 'readwrite');
+          const table = tx.objectStore('records');
+          const op = action === 'put' ? table.put(value,'lines') : table[action]('lines');
+          tx.oncomplete = () => resolve(op.result);
+          tx.onabort = () => reject(tx.error);
+        } catch(e) { reject(e); } finally { db.close(); }
+      };
+    });
+  }
+  const Core = {parseLines, excerpt, privateLines, ALL, filterQuestions, pickNext, record, loadStats, summarize};
   if (typeof module !== 'undefined') module.exports = Core; else g.Core = Core;
 })(this);
