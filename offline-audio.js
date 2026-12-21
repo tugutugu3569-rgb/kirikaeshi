@@ -32,9 +32,10 @@ const OfflineAudio = (() => {
     const db = await database();
     return new Promise((resolve,reject)=>{
       const tx=db.transaction(stores, mode);
-      const request=action(tx);
+      let request;
+      try {request=action(tx);} catch(error) {tx.abort();reject(error);return;}
       tx.oncomplete=()=>resolve(request?.result);
-      tx.onabort=()=>reject(tx.error);
+      tx.onabort=()=>reject(request?.failure||tx.error||new DOMException('Storage transaction aborted','AbortError'));
       tx.onerror=()=>reject(tx.error);
     });
   }
@@ -174,7 +175,8 @@ const OfflineAudio = (() => {
       if (!file) throw Error();
       discardSource();
       current=track;
-      url=URL.createObjectURL(file);
+      const audioData=file instanceof Blob ? file : new Blob([file.bytes],{type:file.type});
+      url=URL.createObjectURL(audioData);
       audio.onloadedmetadata=()=>{
         if (time>0 && time<audio.duration) audio.currentTime=time;
         cachePosition();
@@ -210,51 +212,85 @@ const OfflineAudio = (() => {
     if (i===j && audio.ended) audio.currentTime=0;
     select(tracks[j],true);
   }
-  async function add(files, fromPack=false) {
+  async function add(files, fromPack) {
     let count=0, skipped=0;
     for (const file of files) {
       const duplicate=tracks.some(track=>track.name===file.name && track.size===file.size &&
         (fromPack || track.modified===file.lastModified));
       if (!file.size || duplicate) {skipped++;continue;}
       const track={name:file.name,size:file.size,modified:file.lastModified};
-      message.textContent='音声を保存中　'+(count+skipped+1)+' / '+files.length;
-      const id=await transaction(['tracks','audio'],'readwrite',tx=>{
-        const req=tx.objectStore('tracks').add(track);
-        req.onsuccess=()=>tx.objectStore('audio').put(file,req.result);
-        return req;
-      });
+      const position=(count+skipped+1)+' / '+files.length;
+      message.textContent='音声を読み取り中　'+position;
+      let audioData;
+      try {
+        // Androidのファイル提供元への参照を、IndexedDBへ渡す前に1本ずつ実データにする。
+        const source=file.blob||file;
+        const data=await source.arrayBuffer();
+        if (data.byteLength!==file.size) throw new DOMException('Length mismatch','NotReadableError');
+        audioData={bytes:data,type:source.type||'audio/mpeg'};
+      } catch(error) {throw new ImportError('音声の読み取り',error);}
+      message.textContent='端末に保存中　'+position;
+      let id;
+      try {
+        id=await transaction(['tracks','audio'],'readwrite',tx=>{
+          const req=tx.objectStore('tracks').add(track);
+          req.onsuccess=()=>{
+            try {tx.objectStore('audio').put(audioData,req.result);}
+            catch(error) {req.failure=error;tx.abort();}
+          };
+          return req;
+        });
+      } catch(error) {throw new ImportError('音声の保存',error);}
       tracks.push({...track,id});count++;
     }
     if (!current&&tracks.length) await select(tracks[0],false);
     const heading=fromPack?'一括読み込み完了。文字起こしと音声'+files.length+'本を関連付けました。':'';
     message.textContent=heading+count+'件追加。'+(skipped?' 保存済みなど '+skipped+'件。':'');
   }
+  class ImportError extends Error {
+    constructor(stage,cause) {super(stage,{cause});this.stage=stage;}
+  }
+  function importMessage(error, stage, saved, fromPack) {
+    const code=error?.name||'Error';
+    const status=saved>0?saved+'本まで保存しました。':'';
+    const retry=fromPack?' 同じZIPを選び直すと、保存済みの音声を飛ばして再開できます。':'';
+    if (code==='QuotaExceededError') {
+      return status+stage+'に必要な保存容量が足りません。端末の空き容量を確保してください。'+retry;
+    }
+    if (code==='NotReadableError' || code==='NotFoundError') {
+      return status+stage+'で元のファイルを開けませんでした。Androidの「ダウンロード」に保存したZIPを選んでください。';
+    }
+    if (code==='SecurityError' || code==='InvalidStateError') {
+      return status+stage+'で端末への保存を利用できませんでした。Chromeの通常タブで開き直してください。';
+    }
+    if (code==='Error' && stage==='ZIPの確認') return error.message||'ZIPを開けませんでした。';
+    if (code==='Error' && stage==='文字起こしの保存') return error.message||'文字起こしを保存できませんでした。';
+    return status+stage+'で止まりました（'+code+'）。'+retry;
+  }
   async function importFiles(files, fromPack) {
     if (busy || !files.length) return;
     busy=true;render();
     const before=tracks.length;
-    let validated=false;
+    let stage='端末の保存領域を確認';
     try {
       await ready;
       if (fromPack) {
+        stage='ZIPの確認';
         message.textContent='ZIPの中身を確認中…';
         const pack=await AudioPack.unpack(files[0]);
+        stage='文字起こしの保存';
+        message.textContent=stage+'中…';
         const combined=await savePackTranscript(pack.library);
         videos=combined.videos;
         files=pack.files;
       }
-      validated=true;
+      stage='音声の取り込み';
       await add(files,fromPack);
       transcript();
     } catch(error) {
-      if (fromPack && !validated && !(error instanceof DOMException)) {
-        message.textContent=error.message || 'ZIPを開けませんでした。';
-      } else {
-        const saved=Math.max(0,tracks.length-before);
-        message.textContent=saved+'件追加しました。残りを保存できませんでした。'+
-          (error?.name==='QuotaExceededError'?' 端末の空き容量を確認してください。':'')+
-          (fromPack?' 同じZIPを選び直すと未保存の分から続けられます。':'');
-      }
+      const saved=Math.max(0,tracks.length-before);
+      if (!current&&tracks.length) await select(tracks[0],false);
+      message.textContent=importMessage(error?.cause||error,error?.stage||stage,saved,fromPack);
     } finally {busy=false;render();}
   }
   async function removeTrack(track) {

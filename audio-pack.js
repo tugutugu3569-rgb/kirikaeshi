@@ -38,15 +38,16 @@ const AudioPack = (() => {
 
   async function payload(file,name,entry,type) {
     const {header,size,flag,checksum,limit}=entry;
-    const info=view(await read(file,header,30));
-    if (info.byteLength!==30 || info.getUint32(0,true)!==signature.local ||
+    const bytes=await read(file,header,30+name.length);
+    const info=view(bytes);
+    if (info.byteLength!==30+name.length || info.getUint32(0,true)!==signature.local ||
         info.getUint16(6,true)!==flag || info.getUint16(8,true)!==0 ||
         info.getUint32(14,true)!==checksum || info.getUint32(18,true)!==size ||
         info.getUint32(22,true)!==size) fail();
     const nameSize=info.getUint16(26,true), extra=info.getUint16(28,true);
     const start=header+30+nameSize+extra;
     if (nameSize!==name.length || start+size>limit) fail();
-    if (nameDecoder.decode(await read(file,header+30,nameSize))!==name) fail();
+    if (nameDecoder.decode(bytes.subarray(30,30+nameSize))!==name) fail();
     return file.slice(start,start+size,type);
   }
   async function unpack(file) {
@@ -60,7 +61,7 @@ const AudioPack = (() => {
       const entry=entries.get(name);
       if (!entry) fail();
       const blob=await payload(file,name,entry,'audio/mpeg');
-      files.push(new File([blob],name,{type:'audio/mpeg',lastModified:0}));
+      files.push({name,size:entry.size,lastModified:0,blob});
     }
     return {library,files};
   }
