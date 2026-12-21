@@ -77,13 +77,20 @@ const OfflineAudio = (() => {
   function saveCaptions() {
     try {localStorage.setItem(captionsKey,JSON.stringify(captions));} catch {}
   }
+  function captionForTrack(track) {
+    if (!track) return undefined;
+    if (Object.hasOwn(captions,track.id)) return captions[track.id];
+    const match=/^kirikaeshi-(\d{3})-([\w-]{11})\.mp3$/i.exec(track.name);
+    const video=match&&videos[String(Number(match[1]))];
+    if (video?.id===match?.[2] && video) return {video:video.id,offset:0};
+  }
   function transcript() {
     activeCue=-1;
     cues=[];
     cueButtons=[];
     cuesBox.replaceChildren();
     const menu=$('audio-caption-video'), setup=$('audio-transcript-setup'), note=$('audio-transcript-note');
-    const data=captions[current?.id];
+    const data=captionForTrack(current);
     const video=Object.values(videos).find(v=>v.id===data?.video);
     menu.replaceChildren(new Option('文字起こしを表示しない',''),
       ...Object.entries(videos).map(([no,v])=>new Option('#'+no+'　'+v.title,v.id)));
@@ -149,7 +156,7 @@ const OfflineAudio = (() => {
     if (id && (!Number.isFinite(offset)||offset<0)) {
       $('audio-transcript-note').textContent='音声の開始位置を0秒以上で入力してください。';return;
     }
-    if (id) captions[current.id]={video:id,offset};else delete captions[current.id];
+    captions[current.id]=id ? {video:id,offset} : null;
     saveCaptions();transcript();$('audio-transcript-setup').open=false;
   };
   async function select(track, play, time=0) {
