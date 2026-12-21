@@ -22,6 +22,7 @@
   }
   function save(key, value) {
     try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* 端末保存が利用できない場合は現在の画面だけで保持 */ }
+    window.KrSync?.changed();
   }
   const stars = read('kr.stars'), history = read('kr.input.history'), progress = read('kr.input.position');
   let library, entries = [], byKey = new Map(), queue = [], position = 0, active = '', busy = false, unread = false;
@@ -288,6 +289,12 @@
     if (e.key==='ArrowRight') move(1);
     if (e.key==='ArrowLeft') move(-1);
   });
-  Core.privateLines('get').then(data=>{library=data;rebuild();page('reader')}).catch(()=>{page('settings');settings('このブラウザでは端末のデータを開けませんでした。')});
+  // 連動（link.js）。ほかの端末の記録が入ったら描き直す。読みかけの位置が変わった時は、その場面から読み直す。
+  const syncRefresh = moved => {
+    if (moved) queue = [];
+    if (active==='reader' ? moved : active==='browse'||active==='shelf') page(active,false);
+  };
+  Core.privateLines('get').then(data=>{library=data;rebuild();page('reader')}).catch(()=>{page('settings');settings('このブラウザでは端末のデータを開けませんでした。')})
+    .finally(()=>window.KrSync?.attach({stars,history,progress,refresh:syncRefresh}));
   if ('serviceWorker' in navigator && location.protocol!=='file:') navigator.serviceWorker.register('sw.js').catch(()=>{});
 })();

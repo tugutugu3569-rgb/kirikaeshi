@@ -29,11 +29,12 @@ details{margin-top:10px;border-top:1px solid var(--line);padding-top:7px}summary
 .list-item{display:block;width:100%;text-align:left;margin:6px 0}.list-item span{display:block}.read{color:var(--muted)}
 #offline audio{display:block;width:100%;margin:12px 0}#offline .track{display:flex;align-items:stretch;gap:8px;margin:7px 0}#offline .track button:first-child{flex:1;text-align:left;overflow-wrap:anywhere;min-width:0}#offline .track button:last-child{flex:none}#offline [aria-current="true"]{background:var(--tint);border-color:var(--accent)}#offline label{display:inline-flex;align-items:center;gap:8px;min-height:44px}#offline input[type=checkbox]{width:20px;min-height:20px}#offline #audio-title{overflow-wrap:anywhere}
 #audio-cues{max-height:45vh;overflow:auto;overscroll-behavior:contain;margin:8px 0}#audio-cues button{width:100%;text-align:left;display:grid;grid-template-columns:3.5em 1fr;gap:7px;border-radius:0;border-width:0 0 1px;overflow-wrap:anywhere}#audio-cues button[aria-current="true"]{border-left:3px solid var(--accent)}#offline #audio-offset{width:9em;margin:4px}#audio-transcript summary{min-height:44px}
+#sync-dialog{border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);padding:16px;width:min(92vw,520px)}#sync-dialog::backdrop{background:rgba(0,0,0,.45)}#sync-dialog label{display:block;margin-top:10px}#sync-dialog .row{margin-top:12px;justify-content:flex-end}
 </style>
 </head>
 <body>
 <main>
-<header><h1>俺の切り返し</h1><button id="settings">せりふ管理</button></header>
+<header><h1>俺の切り返し</h1><div class="row"><button id="sync-open">連動</button><button id="settings">せりふ管理</button></div></header>
 <nav class="tabs" aria-label="画面">
 <button data-tab="reader">連続で読む</button><button data-tab="browse">探す</button><button data-tab="shelf">保存・履歴</button><button data-tab="notes">解説</button><button data-tab="audio">音声</button>
 </nav>
@@ -78,6 +79,14 @@ details{margin-top:10px;border-top:1px solid var(--line);padding-top:7px}summary
 </section>
 </main>
 <div id="dock" class="dock" hidden></div>
+<dialog id="sync-dialog">
+  <h2>端末の連動</h2>
+  <p class="quiet">保存（☆）・読んだ履歴・読みかけの位置を、自分のほかの端末とそろえます。自分用の連動先（Apps Script）の URL と合言葉を、使う端末それぞれに1回貼ります。せりふと音声は送りません。</p>
+  <label class="quiet">URL<input id="sync-url" type="url" inputmode="url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec"></label>
+  <label class="quiet">合言葉<input id="sync-key" type="password" autocomplete="off"></label>
+  <p class="quiet" id="sync-note" role="status"></p>
+  <div class="row"><button id="sync-off">連動をやめる</button><button id="sync-close">閉じる</button><button id="sync-save" class="primary">保存してそろえる</button></div>
+</dialog>
 <script src="core.js"></script>
 <script src="decisions.js"></script>
 <script src="study.js"></script>
@@ -85,6 +94,8 @@ details{margin-top:10px;border-top:1px solid var(--line);padding-top:7px}summary
 <script src="prosody.js"></script>
 <script src="audio-pack.js"></script>
 <script src="offline-audio.js"></script>
+<script src="sync.js"></script>
+<script src="link.js"></script>
 <script src="reader.js"></script>
 </body>
 </html>
