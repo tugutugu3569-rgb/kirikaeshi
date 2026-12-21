@@ -7,6 +7,7 @@ const OfflineAudio = (() => {
   let tracks = [], current, url, dbPromise, busy = false, ready, selection = 0;
   const captionsKey = 'kr.audio.captions';
   const cuesBox = $('audio-cues');
+  let savePackTranscript;
   let videos = {}, captions = {}, cues = [], cueButtons = [], activeCue = -1;
   try { captions = JSON.parse(localStorage.getItem(captionsKey)) || {}; } catch {}
   let progress = {};
@@ -64,6 +65,7 @@ const OfflineAudio = (() => {
     $('audio-previous').disabled=index<=0&&!loop.checked;
     $('audio-next').disabled=index>=tracks.length-1&&!loop.checked;
     $('audio-import').disabled=busy;
+    $('audio-pack-import').disabled=busy;
     const rows=tracks.map((track,i)=>{
       const row=document.createElement('div');row.className='track';
       const play=makeButton((i+1)+'　'+track.name,()=>select(track,true));
@@ -208,28 +210,51 @@ const OfflineAudio = (() => {
     if (i===j && audio.ended) audio.currentTime=0;
     select(tracks[j],true);
   }
-  async function add(files) {
-    busy=true;render();
+  async function add(files, fromPack=false) {
     let count=0, skipped=0;
+    for (const file of files) {
+      const duplicate=tracks.some(track=>track.name===file.name && track.size===file.size &&
+        (fromPack || track.modified===file.lastModified));
+      if (!file.size || duplicate) {skipped++;continue;}
+      const track={name:file.name,size:file.size,modified:file.lastModified};
+      message.textContent='音声を保存中　'+(count+skipped+1)+' / '+files.length;
+      const id=await transaction(['tracks','audio'],'readwrite',tx=>{
+        const req=tx.objectStore('tracks').add(track);
+        req.onsuccess=()=>tx.objectStore('audio').put(file,req.result);
+        return req;
+      });
+      tracks.push({...track,id});count++;
+    }
+    if (!current&&tracks.length) await select(tracks[0],false);
+    const heading=fromPack?'一括読み込み完了。文字起こしと音声'+files.length+'本を関連付けました。':'';
+    message.textContent=heading+count+'件追加。'+(skipped?' 保存済みなど '+skipped+'件。':'');
+  }
+  async function importFiles(files, fromPack) {
+    if (busy || !files.length) return;
+    busy=true;render();
+    const before=tracks.length;
+    let validated=false;
     try {
-      for (const file of files) {
-        if (!file.size || tracks.some(t=>t.name===file.name&&t.size===file.size&&t.modified===file.lastModified)) {
-          skipped++;continue;
-        }
-        const track={name:file.name,size:file.size,modified:file.lastModified};
-        message.textContent='音声を保存中　'+(count+skipped+1)+' / '+files.length;
-        const id=await transaction(['tracks','audio'],'readwrite',tx=>{
-          const req=tx.objectStore('tracks').add(track);
-          req.onsuccess=()=>tx.objectStore('audio').put(file,req.result);
-          return req;
-        });
-        tracks.push({...track,id});count++;
+      await ready;
+      if (fromPack) {
+        message.textContent='ZIPの中身を確認中…';
+        const pack=await AudioPack.unpack(files[0]);
+        const combined=await savePackTranscript(pack.library);
+        videos=combined.videos;
+        files=pack.files;
       }
-      if (!current&&tracks.length) await select(tracks[0],false);
-      message.textContent=count+'件追加しました。'+(skipped?' 重複や空ファイル '+skipped+'件。':'');
-    } catch (error) {
-      message.textContent=count+'件追加しました。残りを保存できませんでした。'+
-        (error?.name==='QuotaExceededError'?' 端末の空き容量を確認してください。':'');
+      validated=true;
+      await add(files,fromPack);
+      transcript();
+    } catch(error) {
+      if (fromPack && !validated && !(error instanceof DOMException)) {
+        message.textContent=error.message || 'ZIPを開けませんでした。';
+      } else {
+        const saved=Math.max(0,tracks.length-before);
+        message.textContent=saved+'件追加しました。残りを保存できませんでした。'+
+          (error?.name==='QuotaExceededError'?' 端末の空き容量を確認してください。':'')+
+          (fromPack?' 同じZIPを選び直すと未保存の分から続けられます。':'');
+      }
     } finally {busy=false;render();}
   }
   async function removeTrack(track) {
@@ -266,12 +291,15 @@ const OfflineAudio = (() => {
   $('audio-previous').onclick=()=>step(-1);
   $('audio-next').onclick=()=>step(1);
   $('audio-import').onclick=()=>$('audio-files').click();
-  $('audio-files').onchange=async e=>{
-    const files=Array.from(e.target.files);e.target.value='';
-    if (busy||!files.length) return;
-    await add(files);
-  };
-  function open(library) {
+  $('audio-pack-import').onclick=()=>$('audio-pack-file').click();
+  for (const [id, fromPack] of [['audio-files',false],['audio-pack-file',true]]) {
+    $(id).onchange=e=>{
+      const files=Array.from(e.target.files);e.target.value='';
+      importFiles(files,fromPack);
+    };
+  }
+  function open(library,onPackTranscript) {
+    savePackTranscript=onPackTranscript;
     videos=library?.videos||{};
     if (ready) {transcript();return;}
     ready=transaction(['tracks'],'readonly',tx=>tx.objectStore('tracks').getAll()).then(async data=>{

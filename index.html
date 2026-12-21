@@ -43,7 +43,12 @@ details{margin-top:10px;border-top:1px solid var(--line);padding-top:7px}summary
     <h2>オフラインで聴く</h2>
     <p class="quiet">手元のMP3・M4Aなどをまとめて追加。音声はこの端末のブラウザに保存します。</p>
     <input id="audio-files" type="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.opus,.flac" multiple hidden aria-label="追加する音声ファイル">
-    <button id="audio-import" class="primary">音声を追加</button>
+    <input id="audio-pack-file" type="file" accept=".zip,application/zip" hidden aria-label="音声と文字起こしのZIP">
+    <div class="row">
+      <button id="audio-pack-import" class="primary">ZIPを一括読み込み</button>
+      <button id="audio-import">音声を追加</button>
+    </div>
+    <p class="quiet">専用ZIPを選ぶと、解凍せずに音声と文字起こしを取り込めます。</p>
     <p id="audio-message" class="quiet" role="status"></p>
   </div>
   <div class="card" id="audio-player" hidden>
@@ -78,6 +83,7 @@ details{margin-top:10px;border-top:1px solid var(--line);padding-top:7px}summary
 <script src="study.js"></script>
 <script src="dialogue.js"></script>
 <script src="prosody.js"></script>
+<script src="audio-pack.js"></script>
 <script src="offline-audio.js"></script>
 <script src="reader.js"></script>
 </body>

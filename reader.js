@@ -55,13 +55,14 @@
       b.classList.toggle('primary',on); b.setAttribute('aria-pressed',String(on));
     });
     if (reset) window.scrollTo(0,0);
-    if (tab==='audio') return OfflineAudio.open(library);
+    if (tab==='audio') return OfflineAudio.open(library,savePackTranscript);
     if (tab==='settings') return settings();
     if (tab==='notes') return notes();
     if (!entries.length) return content.replaceChildren(card(
       node('h2',{},'本人の掛け合いを読む'),
-      p('スマホにある「せりふ_読み込み用.json」を選ぶと、実例が表示されます。以前読み込んだデータも使えます。'),
-      button('せりふを読み込む',()=>page('settings'),'primary'),button('解説から読む',()=>page('notes'))));
+      p('音声と文字起こしの専用ZIPを選ぶと、両方をまとめて読み込めます。'),
+      row(button('ZIPの読み込みへ',()=>page('audio'),'primary'),
+        button('せりふJSONだけ読み込む',()=>page('settings')),button('解説から読む',()=>page('notes')))));
     if (tab==='reader') {
       if (!queue.length) {
         queue = ordered(entries.filter(e=>e.selected));
@@ -226,6 +227,20 @@
   function notes() {
     content.replaceChildren(...Decisions.chapters.map(([title,parts],i)=>card(node('h2',{},'FILE '+(i+1)+'　'+title),
       ...parts.map(([s,why,check])=>details(time(s)+'　'+why,p(check))))));
+  }
+  async function savePackTranscript(data) {
+    const merged={...data.videos};
+    for (const [number,video] of Object.entries(library?.videos||{})) {
+      if (merged[number] && merged[number].id!==video.id) {
+        throw new Error('取り込み済みの動画と番号が重なっています。せりふ管理で現在のデータを確認してください。');
+      }
+      merged[number]=video;
+    }
+    const combined=Core.parseLines(JSON.stringify({version:1,videos:merged}));
+    await Core.privateLines('put',combined);
+    library=combined;
+    rebuild();
+    return combined;
   }
   function settings(message='') {
     const input=node('input',{type:'file',accept:'.json,application/json','aria-label':'せりふJSON',id:'lineFile',hidden:''});
