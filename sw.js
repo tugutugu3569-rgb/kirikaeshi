@@ -1,6 +1,6 @@
 // オフライン対応。まず保存済みを返し、裏で新しい版を取りに行く。
-const CACHE = 'kirikaeshi-v8';
-const FILES = ['./', 'index.html', 'data.js', 'vocab.js', 'core.js', 'study.js', 'decisions.js', 'script.js', 'ai.js', 'voice.js', 'coach.js', 'evidence.js', 'manifest.json', 'icon.svg', 'icon.png'];
+const CACHE = 'kirikaeshi-v10';
+const FILES = ['./', 'index.html', 'reader.js', 'core.js', 'decisions.js', 'study.js', 'dialogue.js', 'prosody.js', 'manifest.json', 'icon.svg', 'icon.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
 });
