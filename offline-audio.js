@@ -5,6 +5,10 @@ const OfflineAudio = (() => {
   const loop = $('audio-loop');
   const progressKey = 'kr.audio.position';
   let tracks = [], current, url, dbPromise, busy = false, ready, selection = 0;
+  const captionsKey = 'kr.audio.captions';
+  const cuesBox = $('audio-cues');
+  let videos = {}, captions = {}, cues = [], cueButtons = [], activeCue = -1;
+  try { captions = JSON.parse(localStorage.getItem(captionsKey)) || {}; } catch {}
   let progress = {};
   try { progress = JSON.parse(localStorage.getItem(progressKey)) || {}; } catch {}
   loop.checked = !!progress.loop;
@@ -70,6 +74,84 @@ const OfflineAudio = (() => {
     });
     $('audio-queue').replaceChildren(...rows);
   }
+  function saveCaptions() {
+    try {localStorage.setItem(captionsKey,JSON.stringify(captions));} catch {}
+  }
+  function transcript() {
+    activeCue=-1;
+    cues=[];
+    cueButtons=[];
+    cuesBox.replaceChildren();
+    const menu=$('audio-caption-video'), setup=$('audio-transcript-setup'), note=$('audio-transcript-note');
+    const data=captions[current?.id];
+    const video=Object.values(videos).find(v=>v.id===data?.video);
+    menu.replaceChildren(new Option('文字起こしを表示しない',''),
+      ...Object.entries(videos).map(([no,v])=>new Option('#'+no+'　'+v.title,v.id)));
+    menu.value=video?.id||'';
+    $('audio-offset').value=data?.offset||0;
+    setup.hidden=!Object.keys(videos).length;
+    $('audio-follow-label').hidden=true;
+    if (!current || setup.hidden) {
+      note.textContent='「せりふ管理」で従来のJSONを読み込むと、音声に関連付けられます。';
+      return;
+    }
+    if (!video) {
+      note.textContent='この音声に対応する動画を選ぶと、文字をタップして再生位置へ移動できます。';
+      return;
+    }
+    const duration=audio.duration;
+    if (!Number.isFinite(duration)) {
+      note.textContent='音声の時間を読み込んでいます。';
+      return;
+    }
+    cues=video.lines.map(([sec,who,text])=>({time:sec-data.offset,who,text}))
+      .filter(cue=>cue.time>=0&&cue.time<duration);
+    for (const cue of cues) {
+      const button=makeButton('',()=>{
+        audio.currentTime=cue.time;
+        cachePosition();
+        highlightCue();
+        if (audio.paused) playAudio();
+      });
+      const stamp=document.createElement('span');stamp.className='quiet';
+      stamp.textContent=Math.floor(cue.time/60)+':'+String(Math.floor(cue.time%60)).padStart(2,'0');
+      const text=document.createElement('span');text.textContent=(cue.who==='男性'?'本人':cue.who)+'　'+cue.text;
+      button.append(stamp,text);
+      cueButtons.push(button);
+    }
+    cuesBox.replaceChildren(...cueButtons);
+    $('audio-follow-label').hidden=!cues.length;
+    note.textContent=cues.length ? '行をタップすると、その位置から聴けます。' : 'この音声の範囲に字幕がありません。動画と開始位置を確認してください。';
+    highlightCue();
+  }
+  function highlightCue() {
+    let left=0,right=cues.length;
+    while (left<right) {
+      const middle=Math.floor((left+right)/2);
+      if (cues[middle].time<=audio.currentTime+0.001) left=middle+1;
+      else right=middle;
+    }
+    const index=left-1;
+    if (index===activeCue) return;
+    cueButtons[activeCue]?.removeAttribute('aria-current');
+    activeCue=index;
+    const button=cueButtons[index];
+    if (!button) return;
+    button.setAttribute('aria-current','true');
+    if (!$('audio-follow').checked || !cuesBox.clientHeight) return;
+    const delta=button.getBoundingClientRect().top-cuesBox.getBoundingClientRect().top;
+    if (delta<0 || delta+button.offsetHeight>cuesBox.clientHeight) cuesBox.scrollTop+=delta;
+  }
+  $('audio-caption-save').onclick=()=>{
+    if (!current) return;
+    const id=$('audio-caption-video').value;
+    const offset=$('audio-offset').valueAsNumber;
+    if (id && (!Number.isFinite(offset)||offset<0)) {
+      $('audio-transcript-note').textContent='音声の開始位置を0秒以上で入力してください。';return;
+    }
+    if (id) captions[current.id]={video:id,offset};else delete captions[current.id];
+    saveCaptions();transcript();$('audio-transcript-setup').open=false;
+  };
   async function select(track, play, time=0) {
     if (!track) return;
     const token=++selection;
@@ -87,9 +169,12 @@ const OfflineAudio = (() => {
       audio.onloadedmetadata=()=>{
         if (time>0 && time<audio.duration) audio.currentTime=time;
         cachePosition();
+        transcript();
       };
       audio.src=url;
       message.textContent='';
+      $('audio-transcript-setup').open=false;
+      transcript();
       render();
       if (play) await playAudio();
     } catch {
@@ -149,6 +234,7 @@ const OfflineAudio = (() => {
         tx.objectStore('audio').delete(track.id);
       });
       tracks=tracks.filter(t=>t.id!==track.id);
+      delete captions[track.id];saveCaptions();
       if (current?.id===track.id) {
         selection++;discardSource();current=undefined;
         delete progress.id;delete progress.time;cachePosition();
@@ -161,6 +247,7 @@ const OfflineAudio = (() => {
   audio.addEventListener('pause',cachePosition);
   audio.addEventListener('seeked',cachePosition);
   audio.addEventListener('timeupdate',()=>{
+    highlightCue();
     if (Math.abs(audio.currentTime-(progress.time||0))>=5) cachePosition();
   });
   audio.addEventListener('error',()=>{
@@ -177,8 +264,9 @@ const OfflineAudio = (() => {
     if (busy||!files.length) return;
     await add(files);
   };
-  function open() {
-    if (ready) return;
+  function open(library) {
+    videos=library?.videos||{};
+    if (ready) {transcript();return;}
     ready=transaction(['tracks'],'readonly',tx=>tx.objectStore('tracks').getAll()).then(async data=>{
       tracks=data;render();
       const resume=tracks.find(t=>t.id===progress.id);

@@ -28,6 +28,7 @@ details{margin-top:10px;border-top:1px solid var(--line);padding-top:7px}summary
 .dock .row{max-width:648px;margin:auto}.dock button{flex:1}.dock .primary{flex:2}.dock .unread{font-size:.83rem;padding-inline:7px}
 .list-item{display:block;width:100%;text-align:left;margin:6px 0}.list-item span{display:block}.read{color:var(--muted)}
 #offline audio{display:block;width:100%;margin:12px 0}#offline .track{display:flex;align-items:stretch;gap:8px;margin:7px 0}#offline .track button:first-child{flex:1;text-align:left;overflow-wrap:anywhere;min-width:0}#offline .track button:last-child{flex:none}#offline [aria-current="true"]{background:var(--tint);border-color:var(--accent)}#offline label{display:inline-flex;align-items:center;gap:8px;min-height:44px}#offline input[type=checkbox]{width:20px;min-height:20px}#offline #audio-title{overflow-wrap:anywhere}
+#audio-cues{max-height:45vh;overflow:auto;overscroll-behavior:contain;margin:8px 0}#audio-cues button{width:100%;text-align:left;display:grid;grid-template-columns:3.5em 1fr;gap:7px;border-radius:0;border-width:0 0 1px;overflow-wrap:anywhere}#audio-cues button[aria-current="true"]{border-left:3px solid var(--accent)}#offline #audio-offset{width:9em;margin:4px}#audio-transcript summary{min-height:44px}
 </style>
 </head>
 <body>
@@ -53,6 +54,20 @@ details{margin-top:10px;border-top:1px solid var(--line);padding-top:7px}summary
       <button id="audio-next">次の音声</button>
     </div>
     <label><input id="audio-loop" type="checkbox">最後まで聴いたら最初に戻る</label>
+    <section id="audio-transcript" aria-label="文字起こし">
+      <h2>文字起こし</h2>
+      <p id="audio-transcript-note" class="quiet"></p>
+      <details id="audio-transcript-setup">
+        <summary>文字起こしを関連付ける</summary>
+        <select id="audio-caption-video" aria-label="対応する動画"></select>
+        <label for="audio-offset">音声の開始位置（元動画の秒）</label>
+        <input id="audio-offset" type="number" min="0" step="0.1" inputmode="decimal" value="0">
+        <p class="quiet">動画の冒頭からの音声は0秒。途中から切り出した音声は元動画での開始秒を入力します。</p>
+        <button id="audio-caption-save">関連付けを保存</button>
+      </details>
+      <div id="audio-cues" aria-label="時刻付きのせりふ"></div>
+      <label id="audio-follow-label" hidden><input id="audio-follow" type="checkbox" checked>再生に合わせてスクロール</label>
+    </section>
   </div>
   <div id="audio-queue"></div>
 </section>

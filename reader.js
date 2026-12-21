@@ -55,7 +55,7 @@
       b.classList.toggle('primary',on); b.setAttribute('aria-pressed',String(on));
     });
     if (reset) window.scrollTo(0,0);
-    if (tab==='audio') return OfflineAudio.open();
+    if (tab==='audio') return OfflineAudio.open(library);
     if (tab==='settings') return settings();
     if (tab==='notes') return notes();
     if (!entries.length) return content.replaceChildren(card(
