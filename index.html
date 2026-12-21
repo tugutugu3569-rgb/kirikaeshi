@@ -22,20 +22,40 @@ button:disabled{opacity:.45;cursor:default}a{color:var(--accent)}[hidden]{displa
 .meta{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:12px}.meta button{flex:none}
 .turn{display:grid;grid-template-columns:3em 1fr;gap:6px;padding:5px 0;line-height:1.65}.turn small{color:var(--muted)}
 .answer{background:var(--tint);border-inline-start:3px solid var(--accent);border-radius:7px;padding:10px;margin:8px 0;font-size:1.1rem;font-weight:650}
-.after{margin-top:8px;padding:6px 0;border-top:1px solid var(--line)}
+.flow{touch-action:pan-y pinch-zoom}.phase{padding:6px 0}.phase h2{margin:0 0 3px;font-size:.85rem;color:var(--muted)}.phase+.phase{margin-top:8px}.phase.answer{padding:9px 10px}.card> .row a{margin-right:12px}
 details{margin-top:10px;border-top:1px solid var(--line);padding-top:7px}summary{min-height:34px;color:var(--accent)}
 .dock{position:fixed;bottom:0;left:0;right:0;background:var(--paper);border-top:1px solid var(--line);padding:8px 14px calc(8px + env(safe-area-inset-bottom))}
-.dock .row{max-width:648px;margin:auto}.dock button{flex:1}.dock .primary{flex:2}
+.dock .row{max-width:648px;margin:auto}.dock button{flex:1}.dock .primary{flex:2}.dock .unread{font-size:.83rem;padding-inline:7px}
 .list-item{display:block;width:100%;text-align:left;margin:6px 0}.list-item span{display:block}.read{color:var(--muted)}
+#offline audio{display:block;width:100%;margin:12px 0}#offline .track{display:flex;align-items:stretch;gap:8px;margin:7px 0}#offline .track button:first-child{flex:1;text-align:left;overflow-wrap:anywhere;min-width:0}#offline .track button:last-child{flex:none}#offline [aria-current="true"]{background:var(--tint);border-color:var(--accent)}#offline label{display:inline-flex;align-items:center;gap:8px;min-height:44px}#offline input[type=checkbox]{width:20px;min-height:20px}#offline #audio-title{overflow-wrap:anywhere}
 </style>
 </head>
 <body>
 <main>
 <header><h1>俺の切り返し</h1><button id="settings">せりふ管理</button></header>
 <nav class="tabs" aria-label="画面">
-<button data-tab="reader">連続で読む</button><button data-tab="browse">探す</button><button data-tab="shelf">保存・履歴</button><button data-tab="notes">解説</button>
+<button data-tab="reader">連続で読む</button><button data-tab="browse">探す</button><button data-tab="shelf">保存・履歴</button><button data-tab="notes">解説</button><button data-tab="audio">音声</button>
 </nav>
 <div id="content"></div>
+<section id="offline" hidden>
+  <div class="card">
+    <h2>オフラインで聴く</h2>
+    <p class="quiet">手元のMP3・M4Aなどをまとめて追加。音声はこの端末のブラウザに保存します。</p>
+    <input id="audio-files" type="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.opus,.flac" multiple hidden aria-label="追加する音声ファイル">
+    <button id="audio-import" class="primary">音声を追加</button>
+    <p id="audio-message" class="quiet" role="status"></p>
+  </div>
+  <div class="card" id="audio-player" hidden>
+    <h2 id="audio-title">音声を選ぶ</h2>
+    <audio id="audio-element" controls preload="metadata"></audio>
+    <div class="row">
+      <button id="audio-previous">前の音声</button>
+      <button id="audio-next">次の音声</button>
+    </div>
+    <label><input id="audio-loop" type="checkbox">最後まで聴いたら最初に戻る</label>
+  </div>
+  <div id="audio-queue"></div>
+</section>
 </main>
 <div id="dock" class="dock" hidden></div>
 <script src="core.js"></script>
@@ -43,6 +63,7 @@ details{margin-top:10px;border-top:1px solid var(--line);padding-top:7px}summary
 <script src="study.js"></script>
 <script src="dialogue.js"></script>
 <script src="prosody.js"></script>
+<script src="offline-audio.js"></script>
 <script src="reader.js"></script>
 </body>
 </html>

@@ -24,11 +24,11 @@
     try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* 端末保存が利用できない場合は現在の画面だけで保持 */ }
   }
   const stars = read('kr.stars'), history = read('kr.input.history'), progress = read('kr.input.position');
-  let library, entries = [], byKey = new Map(), queue = [], position = 0, active = '', busy = false;
+  let library, entries = [], byKey = new Map(), queue = [], position = 0, active = '', busy = false, unread = false;
   let term = '', category = '', sort = 'おすすめ順', scope = '読みやすい実例', offset = 0, shelfMode = '保存';
   const time = t => Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
   const at = x => '#'+x.no+' ・ '+time(x.s);
-  const source = x => node('a', {href:'https://youtu.be/'+x.v.id+'?t='+Math.floor(x.p.s),target:'_blank',rel:'noopener'}, '元動画で聴く ↗');
+  const source = (x,start=x.p.s) => node('a', {href:'https://youtu.be/'+x.v.id+'?t='+Math.floor(start),target:'_blank',rel:'noopener'}, '元動画で聴く ↗');
   const normalize = s => s.normalize('NFKC').toLowerCase().replace(/[\s、。！？!?]/g,'');
   function rebuild() {
     const deck = Core.exchanges(library);
@@ -43,15 +43,19 @@
     });
     byKey = new Map(entries.map(e=>[e.x.key,e]));
     queue = [];
+    unread = false;
   }
   function page(tab, reset = true) {
     active = tab;
+    $('offline').hidden = tab!=='audio';
+    content.hidden = tab==='audio';
     dock.hidden = true;
     document.querySelectorAll('[data-tab]').forEach(b=>{
       const on = b.dataset.tab===tab;
       b.classList.toggle('primary',on); b.setAttribute('aria-pressed',String(on));
     });
     if (reset) window.scrollTo(0,0);
+    if (tab==='audio') return OfflineAudio.open();
     if (tab==='settings') return settings();
     if (tab==='notes') return notes();
     if (!entries.length) return content.replaceChildren(card(
@@ -63,6 +67,10 @@
         queue = ordered(entries.filter(e=>e.selected));
         const savedPosition = byKey.get(progress.key);
         if (!queue.length || (savedPosition && !queue.includes(savedPosition))) queue = ordered(entries);
+        if (progress.unread && savedPosition?.selected) {
+          queue = [savedPosition,...queue.filter(e=>e.selected&&!history[e.x.key])];
+          unread = true;
+        }
         position = Math.max(0,queue.findIndex(e=>e.x.key===progress.key));
       }
       showReader();
@@ -72,9 +80,31 @@
   function ordered(list) {
     return list.slice().sort((a,b)=>Number(b.featured)-Number(a.featured)||Number(b.selected)-Number(a.selected));
   }
-  function lines(x,t) {
-    return x.v.lines.slice(t.i,t.to).map(([s,w,u])=>node('div',{class:'turn'},
-      node('small',{},w==='男性'?'本人':w),node('span',{},u)));
+  function lines(x, span) {
+    const groups = [];
+    for (const [,speaker,text] of x.v.lines.slice(span.i,span.to)) {
+      const previous = groups.at(-1);
+      if (previous?.speaker===speaker) previous.text.push(text);
+      else groups.push({speaker,text:[text]});
+    }
+    return groups.map(({speaker,text})=>node('div',{class:'turn'},
+      node('small',{},speaker==='男性'?'本人':speaker),node('span',{},text.join(' '))));
+  }
+  function nearby(x,boundary,direction,seconds,turns) {
+    const rows=x.v.lines, anchor=direction===1?boundary-1:boundary;
+    let edge=boundary, last=rows[anchor], speaker=null, count=0;
+    for (let i=direction===1?boundary:boundary-1; i>=0&&i<rows.length; i+=direction) {
+      const line=rows[i], [t,w,u]=line;
+      if (Math.abs(t-last[0])>10 || Math.abs(t-rows[anchor][0])>seconds ||
+          w==='不明' || (w==='注記' && /場面転換|場面が変|別の(女性|相手)|カット|中略/.test(u))) break;
+      if (w!=='注記' && w!==speaker) {
+        if (++count>turns) break;
+        speaker=w;
+      }
+      edge=direction===1?i+1:i;
+      last=line;
+    }
+    return direction===1 ? {i:boundary,to:edge} : {i:edge,to:boundary};
   }
   function remember(x) {
     history[x.key] = Date.now();
@@ -89,9 +119,6 @@
     b.textContent = stars[x.key] ? '★ 保存済み' : '☆ 保存';
     b.setAttribute('aria-pressed',String(!!stars[x.key]));
   }
-  function nextTurn(x) {
-    return x.next?.p===x.reaction && x.next?.v===x.v && x.next.s-x.s<=30 ? x.next : null;
-  }
   function similar(e) {
     if (!e.z?.note) return [];
     return ordered(entries.filter(s=>s.x.v!==e.x.v && s.z?.note?.[2]===e.z.note[2])).slice(0,4);
@@ -100,36 +127,47 @@
     const e = queue[position];
     if (!e) return content.replaceChildren(card(p('表示できる掛け合いがありません。'),button('解説を読む',()=>page('notes'))));
     const {x,z,rule} = e;
-    progress.key=x.key; save('kr.input.position',progress); remember(x);
+    progress.key=x.key; progress.unread=unread; save('kr.input.position',progress); remember(x);
     const mark = button('',()=>toggleStar(x,mark)); updateStar(x,mark);
-    const continuation = [];
-    const immediate = nextTurn(x);
-    let step = immediate?.reaction ? nextTurn(immediate) : null;
-    while (step && continuation.length<3) {
-      continuation.push(node('div',{},lines(step,step.t),step.reaction?lines(step,step.reaction):[]));
-      step = nextTurn(step);
-    }
+    const before=nearby(x,x.p.i,-1,24,4);
+    const earlier=nearby(x,x.p.i,-1,55,10);
+    const after=nearby(x,x.t.to,1,38,6);
+    const later=nearby(x,x.t.to,1,75,14);
+    const start=x.v.lines[before.i][0];
     const annotation = z?.note?.[6] || z?.extra?.[3] || x.lesson?.[4];
     const comparison = similar(e);
     const view=card(
-      node('div',{class:'meta'},node('span',{class:'quiet'},at(x)+'　'+(position+1)+' / '+queue.length),mark),
-      lines(x,x.p),node('div',{class:'answer'},lines(x,x.t)),
-      x.reaction ? lines(x,x.reaction):p('この直後の相手の字幕はありません。','quiet'),
-      immediate ? node('div',{class:'after'},p('次の一手','quiet'),...lines(immediate,immediate.t)):null,
-      immediate && (immediate.reaction||continuation.length) ? details('その後の掛け合い',
-        ...(immediate.reaction ? lines(immediate,immediate.reaction) : []),...continuation):null,
+      node('div',{class:'meta'},node('span',{class:'quiet'},at(x)+'　'+(position+1)+' / '+queue.length+(unread?'　未読から':'')),mark),
+      node('div',{class:'flow'},
+        earlier.i<before.i ? details('さらに前を読む',...lines(x,{i:earlier.i,to:before.i})):null,
+        node('section',{class:'phase','aria-label':'直前の流れ'},node('h2',{},'直前の流れ'),
+          ...lines(x,{i:before.i,to:x.i})),
+        node('section',{class:'phase answer','aria-label':'本人の切り返し'},node('h2',{},'本人の切り返し'),...lines(x,x.t)),
+        node('section',{class:'phase','aria-label':'その後の掛け合い'},node('h2',{},'その後の掛け合い'),
+          ...(after.to>after.i ? lines(x,after) : [p('この場面の続きは字幕で確認できません。','quiet')])),
+        later.to>after.to ? details('さらに続きを読む',...lines(x,{i:after.to,to:later.to})):null),
       (annotation || rule) ? details('何を拾って返したか',
-        annotation ? p(annotation):null,rule?p(rule[0]+'　'+rule[3]):null,p('字幕からの読み取り。本人の意図を確定するものではありません。','quiet')):null,
-      comparison.length?details('同じ問いにどう返したか',...comparison.map(s=>entryButton(s,()=>openQueue([e,...comparison],1)))):null,
-      x.p.i ? details('直前のやりとり',...x.v.lines.slice(Math.max(0,x.p.i-5),x.p.i).map(l=>p(l[1]+'　'+l[2]))) : null,
-      p(z?.note ? '要所を映像で照合。表示は保存済みの字幕。' : '保存済みの字幕。誤読や抜けは元動画で確認できます。','quiet'),source(x));
+        annotation ? p(annotation):null,rule?p(rule[0]+'　'+rule[3]):null,p('字幕をもとにした解釈です。','quiet')):null,
+      comparison.length?details('同じ問いにどう返したか',...comparison.map((s,i)=>entryButton(s,()=>openQueue([e,...comparison],i+1)))):null,
+      row(source(x,start),node('a',{href:'https://youtu.be/'+x.v.id+'?t='+Math.floor(x.s),target:'_blank',rel:'noopener'},'切り返しから聴く ↗')),
+      p('保存済みの字幕。誤読や抜けは元動画で確認できます。','quiet'));
     content.replaceChildren(view);
     const previous = button('前へ',()=>move(-1)); previous.disabled = position===0;
     const next = button('次の実例',()=>move(1),'primary'); next.disabled = position>=queue.length-1;
-    dock.replaceChildren(row(previous,next)); dock.hidden=false;
+    dock.replaceChildren(row(previous,next,unread?null:button('未読の実例を読む',readUnread,'unread'))); dock.hidden=false;
   }
-  function openQueue(items, index=0) {
-    queue=items; position=index; page('reader');
+  function openQueue(items, index=0, unreadOnly=false) {
+    queue=items; position=index; unread=unreadOnly; page('reader');
+  }
+  function readUnread() {
+    const remaining=ordered(entries.filter(e=>e.selected&&!history[e.x.key]));
+    if (remaining.length) openQueue(remaining,0,true);
+    else {
+      dock.hidden=true;
+      content.replaceChildren(card(node('h2',{},'おすすめを読み終えました'),
+        button('すべての実例を探す',()=>{scope='検索対象すべて';offset=0;page('browse')}),
+        button('おすすめを読み直す',()=>openQueue(ordered(entries.filter(e=>e.selected))))));
+    }
   }
   function move(delta) {
     const next=position+delta;
@@ -213,6 +251,23 @@
   }
   document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>page(b.dataset.tab));
   $('settings').onclick=()=>page('settings');
+  let swipe;
+  content.addEventListener('touchstart',e=>{
+    if (active!=='reader'||dock.hidden||e.touches.length!==1||e.target.closest('a,button,summary,input,select')) {
+      swipe=undefined;return;
+    }
+    const finger=e.touches[0];
+    swipe={x:finger.clientX,y:finger.clientY,t:performance.now()};
+  },{passive:true});
+  content.addEventListener('touchcancel',()=>{swipe=undefined},{passive:true});
+  content.addEventListener('touchend',e=>{
+    const start=swipe;swipe=undefined;
+    if (!start || e.changedTouches.length!==1 || getSelection()?.toString()) return;
+    const finger=e.changedTouches[0];
+    const dx=finger.clientX-start.x,dy=finger.clientY-start.y;
+    if (start.x<24 || start.x>innerWidth-24 || performance.now()-start.t>650 || Math.abs(dx)<68 || Math.abs(dx)<Math.abs(dy)*1.7) return;
+    move(dx<0?1:-1);
+  },{passive:true});
   document.addEventListener('keydown',e=>{
     if (active!=='reader'||dock.hidden||e.altKey||e.metaKey||e.ctrlKey||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
     if (e.key==='ArrowRight') move(1);
