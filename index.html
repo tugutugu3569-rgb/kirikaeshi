@@ -9,8 +9,8 @@
 <link rel="apple-touch-icon" href="icon.png">
 <title>俺の切り返し</title>
 <style>
-:root{color-scheme:light;--paper:#f7f4ee;--card:#fffdf8;--ink:#24271e;--muted:#606454;--line:#dcded0;--accent:#285441;--tint:#e7efe4}
-@media(prefers-color-scheme:dark){:root{color-scheme:dark;--paper:#181c17;--card:#232920;--ink:#f4f3ea;--muted:#b9c3b1;--line:#495346;--accent:#bce2b4;--tint:#2c3d2b}}
+:root{color-scheme:light;--paper:#f7f4ee;--card:#fffdf8;--ink:#24271e;--muted:#606454;--line:#dcded0;--accent:#285441;--tint:#e7efe4;--miss:#a03a2a}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--paper:#181c17;--card:#232920;--ink:#f4f3ea;--muted:#b9c3b1;--line:#495346;--accent:#bce2b4;--tint:#2c3d2b;--miss:#f0a899}}
 *{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.65 system-ui,sans-serif}
 main{max-width:680px;margin:auto;padding:16px 16px calc(76px + env(safe-area-inset-bottom))}
 header{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}h1{font-size:1.45rem;margin:0}h2{font-size:1.15rem;margin:0 0 10px}p{margin:.45em 0}
@@ -18,7 +18,7 @@ button,input,select{font:inherit;color:inherit}button,a,input,select,summary{-we
 button,select,input,.action{border:1px solid var(--line);border-radius:9px;background:var(--card);padding:8px 11px;min-height:44px}
 button,summary{cursor:pointer}.primary{color:var(--paper);background:var(--accent);border-color:var(--accent);font-weight:700}
 button:disabled{opacity:.45;cursor:default}a{color:var(--accent)}[hidden]{display:none!important}
-.tabs,.row{display:flex;gap:6px;flex-wrap:wrap}.tabs{margin-bottom:14px}.tabs button{flex:1;font-size:.88rem;padding-inline:4px}
+.tabs,.row{display:flex;gap:6px;flex-wrap:wrap}.tabs{margin-bottom:14px}.tabs button{flex:1;font-size:.88rem;padding-inline:2px}
 .controls{display:grid;grid-template-columns:1fr 1fr;gap:8px}.controls input{grid-column:1/-1}input,select{width:100%;min-width:0}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin:12px 0;overflow-wrap:anywhere}.quiet{font-size:.86rem;color:var(--muted)}
 .meta{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:12px}.meta button{flex:none}
@@ -32,13 +32,18 @@ details{margin-top:10px;border-top:1px solid var(--line);padding-top:7px}summary
 #offline audio{display:block;width:100%;margin:12px 0}#offline .track{display:flex;align-items:stretch;gap:8px;margin:7px 0}#offline .track button:first-child{flex:1;text-align:left;overflow-wrap:anywhere;min-width:0}#offline .track button:last-child{flex:none}#offline [aria-current="true"]{background:var(--tint);border-color:var(--accent)}#offline label{display:inline-flex;align-items:center;gap:8px;min-height:44px}#offline input[type=checkbox]{width:20px;min-height:20px}#offline #audio-title{overflow-wrap:anywhere}
 #audio-cues{max-height:45vh;overflow:auto;overscroll-behavior:contain;margin:8px 0}#audio-cues button{width:100%;text-align:left;display:grid;grid-template-columns:3.5em 1fr;gap:7px;border-radius:0;border-width:0 0 1px;overflow-wrap:anywhere}#audio-cues button[aria-current="true"]{border-left:3px solid var(--accent)}#offline #audio-offset{width:9em;margin:4px}#audio-transcript summary{min-height:44px}
 #sync-dialog{border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);padding:16px;width:min(92vw,520px)}#sync-dialog::backdrop{background:rgba(0,0,0,.45)}#sync-dialog label{display:block;margin-top:10px}#sync-dialog .row{margin-top:12px;justify-content:flex-end}
+.tabs [data-tab="train"]{flex:1.4}
+textarea{font:inherit;color:inherit;width:100%;border:1px solid var(--line);border-radius:9px;background:var(--card);padding:9px 11px;resize:vertical;display:block}
+.field{margin:12px 0}.field label{display:block;font-weight:650;margin-bottom:4px}.field button{margin-top:6px}.them{font-size:1.15rem;font-weight:650;margin:8px 0 4px}.train .row{margin-top:10px}
+.mark{display:grid;grid-template-columns:5em 1fr;gap:8px;border-top:1px solid var(--line);padding:9px 0}.mark p{margin:2px 0}.mark[data-mark="届いた"] b{color:var(--accent)}.mark[data-mark="外した"] b{color:var(--miss)}
+.self button{flex:1;padding-inline:6px}.check{display:flex;gap:10px;align-items:center;min-height:44px}.check input{width:20px;min-height:20px;flex:none}
 </style>
 </head>
 <body>
 <main>
 <header><h1>俺の切り返し</h1><div class="row"><button id="sync-open">連動</button><button id="settings">せりふ管理</button></div></header>
 <nav class="tabs" aria-label="画面">
-<button data-tab="reader">連続で読む</button><button data-tab="browse">探す</button><button data-tab="shelf">保存・履歴</button><button data-tab="notes">解説</button><button data-tab="audio">音声</button>
+<button data-tab="train">鍛える</button><button data-tab="reader">読む</button><button data-tab="browse">探す</button><button data-tab="shelf">保存</button><button data-tab="notes">解説</button><button data-tab="audio">音声</button>
 </nav>
 <div id="content"></div>
 <section id="offline" hidden>
@@ -98,6 +103,13 @@ details{margin-top:10px;border-top:1px solid var(--line);padding-top:7px}summary
 <script src="offline-audio.js"></script>
 <script src="sync.js"></script>
 <script src="link.js"></script>
+<script src="vocab.js"></script>
+<script src="ai.js"></script>
+<script src="voice.js"></script>
+<script src="train-data.js"></script>
+<script src="train.js"></script>
+<script src="train-ai.js"></script>
+<script src="train-view.js"></script>
 <script src="reader.js"></script>
 </body>
 </html>

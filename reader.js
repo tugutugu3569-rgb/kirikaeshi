@@ -25,6 +25,7 @@
     window.KrSync?.changed();
   }
   const stars = read('kr.stars'), history = read('kr.input.history'), progress = read('kr.input.position');
+  let libraryNote = '';
   let library, entries = [], byKey = new Map(), queue = [], position = 0, active = '', busy = false, unread = false;
   let term = '', category = '', sort = 'おすすめ順', scope = '読みやすい実例', offset = 0, shelfMode = '保存';
   const time = t => Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
@@ -56,8 +57,10 @@
       b.classList.toggle('primary',on); b.setAttribute('aria-pressed',String(on));
     });
     if (reset) window.scrollTo(0,0);
+    if (tab==='train') return TrainView.open(content);
+    window.TrainView?.close();
     if (tab==='audio') return OfflineAudio.open(library,savePackTranscript);
-    if (tab==='settings') return settings();
+    if (tab==='settings') return settings(library?'':libraryNote);
     if (tab==='notes') return notes();
     if (!entries.length) return content.replaceChildren(card(
       node('h2',{},'本人の掛け合いを読む'),
@@ -222,8 +225,8 @@
     const list=shelfMode==='保存'?saved:recent;
     content.replaceChildren(row(...['保存','履歴'].map(m=>button(m,()=>{shelfMode=m;shelf()},shelfMode===m?'primary':''))),
       p(list.length+'件','quiet'),...list.slice(0,100).map((e,i)=>entryButton(e,()=>openQueue(list,i))),
-      !list.length?p(shelfMode==='保存'?'実例の「☆ 保存」からここに追加できます。':'開いた実例をここから読み直せます。'):null,
-      list.length>100?button('すべてを順に読む',()=>openQueue(list)):null);
+      !list.length?p(shelfMode==='保存'?'実例の「☆ 保存」からここに追加できます。':'開いた実例をここから読み直せます。'):'',
+      list.length>100?button('すべてを順に読む',()=>openQueue(list)):'');
   }
   function notes() {
     content.replaceChildren(...Decisions.chapters.map(([title,parts],i)=>card(node('h2',{},'FILE '+(i+1)+'　'+title),
@@ -294,7 +297,10 @@
     if (moved) queue = [];
     if (active==='reader' ? moved : active==='browse'||active==='shelf') page(active,false);
   };
-  Core.privateLines('get').then(data=>{library=data;rebuild();page('reader')}).catch(()=>{page('settings');settings('このブラウザでは端末のデータを開けませんでした。')})
+  // 「鍛える」はせりふがなくても使えるので、読み込みを待たずに開く。
+  page(window.TrainView ? 'train' : 'reader');
+  Core.privateLines('get').then(data=>{library=data;rebuild()}).catch(()=>{libraryNote='このブラウザでは端末のデータを開けませんでした。'})
+    .then(()=>{if (active!=='train') page(libraryNote?'settings':active,false)})
     .finally(()=>window.KrSync?.attach({stars,history,progress,refresh:syncRefresh}));
   if ('serviceWorker' in navigator && location.protocol!=='file:') navigator.serviceWorker.register('sw.js').catch(()=>{});
 })();

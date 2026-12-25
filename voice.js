@@ -7,6 +7,13 @@
     return 'none';
   }
 
+  // 聞き取りの結果を1つの文にする。Android は同じ文を伸ばしながら何度も確定で返すことがあるので、前の文を含む時は置き換える。
+  function joined(results) {
+    let text = '';
+    for (const r of results) { const t = r[0].transcript; text = text && t.startsWith(text) ? t : text + t; }
+    return text;
+  }
+
   // 声を文字にする。止めると、それまでの文字で onText を呼ぶ。
   function listen({lang = 'ja-JP', onText, onFail, onInterim}) {
     const Rec = g.SpeechRecognition || g.webkitSpeechRecognition;
@@ -14,9 +21,8 @@
     try { rec = new Rec(); } catch (e) { onFail && onFail('unsupported'); return () => {}; }
     rec.lang = lang; rec.interimResults = true; rec.continuous = true;
     rec.onresult = e => {
-      let fin = '', mid = '';
-      for (let i = 0; i < e.results.length; i++) (e.results[i].isFinal ? (fin += e.results[i][0].transcript) : (mid += e.results[i][0].transcript));
-      text = fin; onInterim && onInterim(fin + mid);
+      const all = Array.from(e.results);
+      text = joined(all.filter(r => r.isFinal)); onInterim && onInterim(joined(all));
     };
     rec.onerror = e => { if (done) return; done = true; onFail && onFail(e.error || 'error'); };
     rec.onend = () => { if (done) return; done = true; onText && onText(text); };
@@ -39,6 +45,6 @@
     return () => { stopped = true; if (mr && mr.state !== 'inactive') mr.stop(); else if (stream) stream.getTracks().forEach(t => t.stop()); };
   }
 
-  const Voice = {mode, listen, recordOnce};
+  const Voice = {mode, joined, listen, recordOnce};
   if (typeof module !== 'undefined') module.exports = Voice; else g.Voice = Voice;
 })(this);
