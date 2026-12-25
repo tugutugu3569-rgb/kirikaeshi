@@ -50,9 +50,9 @@
   };
 
   // 書く欄。使える端末では「話す」も付ける。端末の外へ出さない欄（メモ・自分の話）には付けない。
-  function field(label, value, onInput, {rows = 2, voice = true} = {}) {
+  function field(label, value, onInput, {rows = 2, voice = true, max = 400} = {}) {
     const id = 'f' + Math.random().toString(36).slice(2);
-    const area = el('textarea', {id, rows, maxlength: 400});
+    const area = el('textarea', {id, rows, maxlength: max});
     area.value = value || '';
     let live = null;   // いま聞いている回。手で直したら、その回の続きは入れない
     area.oninput = () => { if (live) { live = null; hush(); } onInput(area.value); };
@@ -84,8 +84,8 @@
     show(card(
       p(`今の能力　${s.group}${se.round > 1 ? `　${se.round}回り目` : ''}`, 'quiet'),
       h2(title(s)),
-      p(talk ? '仕上げの会話' : `${se.step}回目／${Train.STEPS}　${se.done.length ? `あと${Math.max(0, left)}問` : `${se.questions.length}問`}${se.extra ? '（おかわり1問つき）' : ''}`),
-      row(btn(talk ? '仕上げの会話へ' : se.done.length ? '続きから' : `今日の${se.questions.length}問を始める`, () => (talk ? showTalk(no) : start(no)), 'primary')),
+      p(talk ? '仕上げの会話' : `${se.step}回目／${Train.STEPS}　${se.done.length ? `あと${Math.max(0, left)}問` : s.mode === 'talk' ? '3往復の会話1本' : `${se.questions.length}問`}${se.extra ? '（おかわり1問つき）' : ''}`),
+      row(btn(talk ? '仕上げの会話へ' : se.done.length ? '続きから' : s.mode === 'talk' ? '今日の短い会話を始める' : `今日の${se.questions.length}問を始める`, () => (talk ? showTalk(no) : start(no)), 'primary')),
       row(btn('この能力の説明', () => showIntro(no)), Train.at(state, no).talkLeft && !talk ? btn('飛ばした会話をする', () => showTalk(no)) : null)),
     row(btn('能力の一覧', showList), btn('会う前のチェック表', showCheck), btn('実戦メモ', showNotes), btn('自分の話', showMine), btn('AIの設定', () => showSettings())),
     p(config.apiKey ? '採点はAIがします。' : 'いまは自分で採点します。「AIの設定」にキーを貼ると、AIが採点します。', 'quiet'));
@@ -116,7 +116,7 @@
     const ctx = {no, se, q, s: skill(extra ? se.extra : no), extra, first: true, place: `${se.questions.indexOf(q) + 1}／${se.questions.length}`};
     const kept = Train.draftOf(state, q.id, se.key);
     if (kept && kept.remix) return showQuestion({...ctx, q: {...q, ...kept.remix, remixed: true}});
-    if (!kept && se.round > 1 && !extra && config.apiKey) return remix(ctx);
+    if (!kept && se.round > 1 && !extra && config.apiKey && ctx.s.mode !== 'length') return remix(ctx);
     showQuestion(ctx);
   }
   async function remix(ctx) {
@@ -132,34 +132,45 @@
     return [p(`${title(ctx.s)}　${ctx.place}${ctx.extra ? '　おかわり' : ''}`, 'quiet'), p(ctx.q.scene, 'quiet'),
       ctx.q.flow ? p(ctx.q.flow) : null, el('div', {class: 'them'}, `「${ctx.q.them}」`)];
   }
+  // 自分の返しと相手の反応を、順に並べる。
+  const said = (past, reply) => [...past.flatMap(x => [turn('自分', x.reply), turn('相手', x.them)]), reply ? turn('自分', reply) : null].filter(Boolean);
+  const LENGTH = {'3秒': ['3秒で話すと？（20字くらい。続きは言わずに止める）', 2], '30秒': ['同じ話を30秒で話すと？（150字くらい）', 6], '1分': ['同じ話を1分で話すと？（300字くらい）', 10]};
   function showQuestion(ctx) {
-    const {q, s} = ctx, d = {notice: '', reply: '', ...Train.draftOf(state, q.id, ctx.se.key), key: ctx.se.key};
+    const {q, s} = ctx, d = {notice: '', reply: '', past: [], ...Train.draftOf(state, q.id, ctx.se.key), key: ctx.se.key};
     const keep = () => update(Train.setDraft(state, q.id, d));
     const status = el('div', {role: 'status'});
+    const last = d.past.length >= Train.turns(s) - 1, len = LENGTH[q.length];
     const notice = s.two ? field('① どこが引っかかった？', d.notice, v => { d.notice = v; keep(); }) : null;
-    const reply = field(s.two ? '② それを一言で返すと？' : '一言で返すと？', d.reply, v => { d.reply = v; keep(); });
+    const reply = field(s.two ? '② それを一言で返すと？' : len ? len[0] : d.past.length ? 'もう一言返すと？' : '一言で返すと？', d.reply, v => { d.reply = v; keep(); }, len ? {rows: len[1], max: 800} : {});
+    // 相手の反応を受け取って、次の返しへ進む。
+    const step = (text, r) => { d.past = [...d.past, {reply: text, them: r.them, signal: r.signal}]; d.reply = ''; keep(); showQuestion({...ctx, note: null}); };
+    const label = !last ? '相手の反応を見る' : config.apiKey ? '採点する' : '答え合わせ';
     let busy = false;
-    const go = btn(config.apiKey ? '採点する' : '答え合わせ', async () => {
+    const go = btn(label, async () => {
       if (busy) return;
       const text = d.reply.trim();
       if (!text) { status.replaceChildren(p('返しを書いてから押してください。')); reply.area.focus(); return; }
       hush();
-      if (!config.apiKey) return showSelf(ctx, d);
+      if (!config.apiKey) return last ? showSelf(ctx, d) : step(text, Train.prepared(q, d.past.length));
       busy = go.disabled = true;
-      go.textContent = '採点中…';
+      go.textContent = last ? '採点中…' : '反応を待っています…';
       status.replaceChildren();
-      const mine = screen, r = await ask(TrainAI.gradeRequest(config, s, q.remixed ? {...q, examples: []} : q, {notice: d.notice, reply: text}), (a, b) => TrainAI.parseGrade(a, b, s));
+      const mine = screen;
+      const r = last ? await ask(TrainAI.gradeRequest(config, s, q.remixed ? {...q, examples: []} : q, {notice: d.notice, reply: text, past: d.past}), (a, b) => TrainAI.parseGrade(a, b, s))
+        : await ask(TrainAI.reactRequest(config, s, q, d.past, text), TrainAI.parseReact);
       if (mine !== screen) return;
-      if (r.ok) { log(ctx, 'ai', r.marks.map(m => m.mark), text); return showResult(ctx, text, r); }
+      if (r.ok && !last) return step(text, r);
+      if (r.ok) { log(ctx, 'ai', r.marks.map(m => m.mark), d); return showResult(ctx, d, r); }
       busy = go.disabled = false;
       go.textContent = 'もう一度送る';
-      status.replaceChildren(p(r.error), p('書いた文は残っています。', 'quiet'), btn('自分で採点する', () => showSelf(ctx, d)));
+      status.replaceChildren(p(r.error), p('書いた文は残っています。', 'quiet'), last ? btn('自分で採点する', () => showSelf(ctx, d)) : q.remixed ? '' : btn('用意した反応で続ける', () => step(d.reply.trim() || text, Train.prepared(q, d.past.length))));
     }, 'primary');
-    show(ctx.note ? p(ctx.note, 'quiet') : null, card(...scene(ctx), notice && notice.box, reply.box, status, row(go, home())),
-      s.no === 2 ? more('自分の話を見る', ...(state.mine.length ? state.mine.map(x => p(x)) : [p('まだありません。ホームの「自分の話」に書けます。', 'quiet')])) : null,
+    show(ctx.note ? p(ctx.note, 'quiet') : null, card(...scene(ctx), ...said(d.past), notice && notice.box, reply.box, status, row(go, home())),
+      [2, 15, 17].includes(s.no) ? more('自分の話を見る', ...(state.mine.length ? state.mine.map(x => p(x)) : [p('まだありません。ホームの「自分の話」に書けます。', 'quiet')])) : null,
       Voice.mode() === 'speech' ? null : p('声で入れたい時は、キーボードのマイクを使えます。', 'quiet'));
   }
-  function log(ctx, by, marks, reply) {
+  function log(ctx, by, marks, d) {
+    const reply = [...d.past.map(x => x.reply), d.reply.trim()].join(' → ');
     update(Train.record(state, {id: ctx.q.id, no: ctx.s.no, by, marks, reply, first: ctx.first, key: ctx.se.key}));
   }
   const markLine = (point, m, why) => el('div', {class: 'mark', 'data-mark': m}, el('b', {}, m), el('div', {}, el('span', {class: 'quiet'}, point), why ? p(why) : null));
@@ -170,12 +181,13 @@
       showQuestion({...ctx, first: false, note: '2回目からは、割合に数えません。'});
     }), btn('次へ', () => { update(Train.setDraft(state, ctx.q.id, null)); play(ctx.no); }, 'primary'));
   }
-  function showResult(ctx, text, r) {
-    show(card(...scene(ctx), turn('自分', text), ...r.marks.map((m, i) => markLine(ctx.s.points[i], m.mark, m.why)),
+  const mood = q => (q.mood ? p('相手の事情：' + q.mood + '。良い返しでも、乗れない日はあります。') : null);
+  function showResult(ctx, d, r) {
+    show(card(...scene(ctx), ...said(d.past, d.reply.trim()), mood(ctx.q), ...r.marks.map((m, i) => markLine(ctx.s.points[i], m.mark, m.why)),
       h2('別の返し'), ...r.better.map(x => el('div', {class: 'answer'}, x)), after(ctx)));
   }
   function showSelf(ctx, d) {
-    const {q, s} = ctx, text = d.reply.trim(), marks = s.points.map(() => null);
+    const {q, s} = ctx, lines = () => said(d.past, d.reply.trim()), marks = s.points.map(() => null);
     const status = el('div', {role: 'status'});
     const groups = s.points.map((pt, i) => {
       const bs = Train.MARKS.map(m => btn(m, () => { marks[i] = m; bs.forEach(b => { const on = b.textContent === m; b.classList.toggle('primary', on); b.setAttribute('aria-pressed', String(on)); }); }));
@@ -187,13 +199,15 @@
       if (done) return;
       if (marks.includes(null)) return status.replaceChildren(p('見る点を全部選んでください。'));
       done = true;
-      log(ctx, 'self', marks, text);
-      show(card(...scene(ctx), turn('自分', text), ...marks.map((m, i) => markLine(s.points[i], m)), after(ctx)));
+      log(ctx, 'self', marks, d);
+      show(card(...scene(ctx), ...lines(), mood(q), ...marks.map((m, i) => markLine(s.points[i], m)), after(ctx)));
     }, 'primary');
-    show(card(...scene(ctx), turn('自分', text), s.two && q.notice ? p('手がかり：' + q.notice) : null,
+    const pairs = q.next || (q.hot ? [q.hot, q.cold] : []);
+    show(card(...scene(ctx), ...lines(), mood(q), s.two && q.notice ? p('手がかり：' + q.notice) : null,
       h2(q.remixed ? '元の問題の返しの例' : '返しの例'), q.remixed ? p('元の相手の一言：「' + skill(s.no).questions.find(x => x.id === q.id).them + '」', 'quiet') : null,
       ...q.examples.map(x => el('div', {class: 'answer'}, x)),
-      p('惜しい返し：' + q.near.text), p(q.near.why, 'quiet')),
+      p('惜しい返し：' + q.near.text), p(q.near.why, 'quiet'),
+      ...(pairs.length ? [h2('続きの例'), ...pairs.flatMap(x => [turn('相手', x.them), el('div', {class: 'answer'}, x.reply)])] : [])),
     card(h2('自分の返しはどうだった？'), ...groups, status, row(ok, btn('書き直す', () => showQuestion(ctx)))));
   }
   const share = r => (r.total ? `${Math.round(r.hit / r.total * 100)}%（${r.hit}／${r.total}）` : 'まだ');

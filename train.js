@@ -1,7 +1,7 @@
 // 「鍛える」の進み方と記録の計算。画面にも通信にも触らない。
 // 状態はいつも新しいものを返し、渡されたものは変えない。
 (function (g) {
-  const KEY = 'kr.train.state', PER = 3, STEPS = 6, TALK = 7;
+  const KEY = 'kr.train.state', STEPS = 6, TALK = 7;
   const MARKS = ['届いた', 'あと少し', '外した'];
 
   const fresh = () => ({current: 1, skills: {}, log: [], notes: [], mine: [], check: [], draft: {}});
@@ -59,8 +59,10 @@
   function session(state, data, no) {
     const {round, step} = at(state, no), key = `${no}.${round}.${step}`;
     if (step === TALK) return {kind: 'talk', round, step, key, questions: [], done: [], extra: null};
-    const all = skillOf(data, no).questions;
-    const base = (round === 1 ? all : shuffled(all, no * 1000 + round)).slice((step - 1) * PER, step * PER);
+    const sk0 = skillOf(data, no), all = sk0.questions, per = Math.ceil(all.length / STEPS);   // ふつうは3問、短い会話は1本
+    const part = i => all.slice(i * per, (i + 1) * per), seed = no * 1000 + round;
+    // 長さ別は3問で1つの話なので、二回り目も組のまま順だけ変える
+    const base = round === 1 ? part(step - 1) : sk0.mode === 'length' ? part(shuffled([0, 1, 2, 3, 4, 5], seed)[step - 1]) : shuffled(all, seed).slice((step - 1) * per, step * per);
     const done = state.log.filter(l => l.key === key && l.first).map(l => l.id);
     const baseIds = base.map(q => q.id), extraId = done.find(id => !baseIds.includes(id));
     let more = null, extra = null;
@@ -71,7 +73,8 @@
       const sk = troubled(state, data);
       if (sk) {
         const used = id => state.log.filter(l => l.id === id && l.first).length;
-        more = sk.questions.filter(q => !baseIds.includes(q.id)).reduce((a, b) => (used(b.id) < used(a.id) ? b : a));
+        more = sk.questions.filter(q => !baseIds.includes(q.id) && (!q.length || q.length === '3秒'))   // 長さ別の続きは、1問だけでは出せない
+         .reduce((a, b) => (used(b.id) < used(a.id) ? b : a));
         extra = sk.no;
       }
     }
@@ -115,9 +118,13 @@
     const logs = state.log.filter(l => l.no === no && l.by === by && l.first);
     const count = ls => ls.reduce((a, l) => ({hit: a.hit + l.marks.filter(m => m === MARKS[0]).length, total: a.total + l.marks.length}), {hit: 0, total: 0});
     const early = l => l.key.startsWith(no + '.1.');
-    return {first: count(logs.filter(early)), recent: count(logs.filter(l => !early(l)).slice(-PER * STEPS))};
+    return {first: count(logs.filter(early)), recent: count(logs.filter(l => !early(l)).slice(-18))};
   }
 
-  const Train = {MARKS, STEPS, TALK, fresh, load, save, at, session, setDraft, draftOf, record, finish, skipTalk, talkDone, next, addNote, rate};
+  // 1問で返す回数と、キーがない時に出す相手の反応。
+  const turns = skill => ({react: 2, talk: 3})[skill.mode] || 1;
+  const prepared = (q, i) => (q.next ? q.next[i] : q.mood ? q.cold : q.hot);
+
+  const Train = {MARKS, turns, prepared, STEPS, TALK, fresh, load, save, at, session, setDraft, draftOf, record, finish, skipTalk, talkDone, next, addNote, rate};
   if (typeof module !== 'undefined') module.exports = Train; else g.Train = Train;
 })(this);
